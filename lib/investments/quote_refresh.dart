@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/bank_positions.dart';
 import 'foreign_quotes.dart';
 import 'investment_models.dart';
 import 'investment_quotes.dart';
@@ -70,6 +71,45 @@ class QuoteRefresh {
       }
     }
     return (updated: updated, problems: problems, codes: tickers.length);
+  }
+
+  /// The closing price the broker shows for each B3 code (Open Finance),
+  /// without any key. Only a price newer than the one kept is used, and only
+  /// the price: units and cost stay as the person registered them.
+  static Future<int> fromBanks(List<BankPosition> bank,
+      {InvestmentRepository? repository}) async {
+    final prices = <String, (int, DateTime)>{};
+    for (final b in bank) {
+      final ticker = b.ticker, units = b.quantityMicros, day = b.pricedOn;
+      if (ticker == null ||
+          units == null ||
+          units <= 0 ||
+          day == null ||
+          b.currency != 'BRL') {
+        continue;
+      }
+      // The day's closing: after a purchase made that day.
+      final at = DateTime(day.year, day.month, day.day, 18);
+      final kept = prices[ticker];
+      if (kept != null && !at.isAfter(kept.$2)) continue;
+      prices[ticker] = (roundedRatio(b.grossCents, 10000000000, units), at);
+    }
+    if (prices.isEmpty) return 0;
+    final repo = repository ?? InvestmentRepository();
+    var updated = 0;
+    for (final p in await repo.load()) {
+      final i = p.investment, price = prices[i.ticker];
+      if (price == null ||
+          i.foreign ||
+          i.archived ||
+          p.quantity <= 0 ||
+          !price.$2.isAfter(i.priceAt)) {
+        continue;
+      }
+      await repo.price(i.id, price.$1, price.$2, 'mercado');
+      updated++;
+    }
+    return updated;
   }
 
   /// With the app closed: once a day, after the B3 closes (18h), the

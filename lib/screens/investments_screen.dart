@@ -860,7 +860,7 @@ class _CdiCardState extends State<_CdiCard> {
 
 String _source(Investment i) => '${switch (i.priceSource) {
       'brapi' => 'brapi',
-      'mercado' => 'Cotação dos EUA',
+      'mercado' => i.foreign ? 'Cotação dos EUA' : 'Preço da corretora',
       'entrada' => 'Preço de entrada',
       'rendimento' => 'Rendimento calculado',
       _ => 'Preço manual'

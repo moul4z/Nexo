@@ -8,6 +8,8 @@
 - **Uma vez só:** o que cai no mesmo horário chega em um aviso. O que fica em aberto é lembrado depois de 1, 3 e 7 dias, e então toda semana.
 - **Próximos avisos:** a tela de Notificações mostra o que vem nos próximos 31 dias, também no PC, e manda um de teste.
 - Tudo vem ligado nesta versão, uma única vez; o que você desligar fica desligado.
+### Investimentos
+- **Preço da corretora:** a carteira usa o preço de fechamento que a corretora conectada informa, quando é mais novo que o do app, sem precisar de chave de cotações. Quantidade e custo não mudam.
 ### Sincronização
 - A meta da reserva de emergência, que o app recalcula sozinho, não gera mais conflito entre os aparelhos.
 - A leitura dos investimentos de cada banco guarda o resultado, para saber se o banco não informou nada ou se a leitura falhou.

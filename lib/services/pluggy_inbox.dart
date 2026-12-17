@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../database/db_helper.dart';
 import 'balance_check.dart';
+import '../investments/quote_refresh.dart';
 import 'bank_positions.dart';
 import '../sync/supabase_auth.dart';
 import '../sync/sync_config.dart';
@@ -284,6 +285,7 @@ class PluggyInbox {
         try {
           await remote.refresh(force: force);
           _lastRefresh = _now();
+          await _prices();
         } on PluggyUnavailable catch (e) {
           // Suggestions already on the server still arrive below.
           problem = e.message;
@@ -294,6 +296,19 @@ class PluggyInbox {
       return e.message;
     }
     return problem;
+  }
+
+  /// The broker's closing prices. An extra: without them the portfolio keeps
+  /// the last price.
+  Future<void> _prices() async {
+    final source = remote;
+    if (source is! BankPositionSource) return;
+    try {
+      await QuoteRefresh.fromBanks(
+          await (source as BankPositionSource).positions());
+    } catch (e) {
+      Diagnostics.note('preços da corretora', e);
+    }
   }
 
   /// Sends what was decided (or undone) here since the server last heard

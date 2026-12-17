@@ -12,7 +12,9 @@ import 'package:nexo/investments/foreign_quotes.dart';
 import 'package:nexo/investments/investment_models.dart';
 import 'package:nexo/investments/investment_quotes.dart';
 import 'package:nexo/investments/investment_repository.dart';
+import 'package:nexo/investments/quote_refresh.dart';
 import 'package:nexo/models/models.dart';
+import 'package:nexo/services/bank_positions.dart';
 import 'package:nexo/services/net_worth_history.dart';
 import 'package:nexo/sync/supabase_auth.dart';
 import 'package:nexo/sync/sync_config.dart';
@@ -247,6 +249,47 @@ void main() {
       expect((await repo.load()).single.investment.fxMicros, 5400000);
       await repo.refreshFx('BRL', 2000000);
       expect((await repo.load()).single.investment.fxMicros, 5400000);
+    });
+
+    test('the broker price updates the portfolio, only when it is newer',
+        () async {
+      await repo.create(
+          Investment(
+              id: 'acao',
+              name: 'Ação sintética',
+              assetClass: 'Ações',
+              ticker: 'TEST3',
+              institution: '',
+              priceMicros: 10 * investmentScale,
+              priceAt: DateTime(2026, 11, 3, 12)),
+          InvestmentOperation(
+              id: 'o',
+              investmentId: 'acao',
+              kind: 'opening',
+              quantity: 4 * investmentScale,
+              cents: 4000,
+              date: at,
+              createdAt: at));
+      BankPosition bank(int cents, DateTime? day) => BankPosition(
+          id: 'p',
+          bank: 'Corretora',
+          type: 'EQUITY',
+          name: 'TEST3',
+          ticker: 'TEST3',
+          quantityMicros: 4 * investmentScale,
+          grossCents: cents,
+          pricedOn: day);
+      Future<int> read(int cents, DateTime? day) =>
+          QuoteRefresh.fromBanks([bank(cents, day)], repository: repo);
+
+      expect(await read(9999, DateTime(2026, 11, 2)), 0, reason: 'older');
+      expect(await read(9999, null), 0, reason: 'no date, not trusted');
+      expect(await read(4440, at), 1, reason: 'the closing of the same day');
+      var p = (await repo.load()).single;
+      expect((p.value, p.cost, p.quantity), (4440, 4000, 4 * investmentScale));
+      expect(p.investment.priceSource, 'mercado');
+      expect(await read(4440, at), 0, reason: 'already known');
+      expect(await balance('real'), 1000);
     });
 
     test('a quote of the US keeps the rate it came with', () async {
