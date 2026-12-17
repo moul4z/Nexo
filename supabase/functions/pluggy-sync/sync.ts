@@ -67,6 +67,9 @@ export const windowDays = 35;
 /// what was bought in the last year.
 export const movementDays = 400;
 const maxInvestments = 100;
+/// One request for each investment: past this, what was read is kept and the
+/// rest waits, so the movements of the accounts are never lost to a timeout.
+export const movementBudgetMs = 40 * 1000;
 
 /// The start of the period in which a missing pending movement counts as
 /// gone: the first day asked, in Brasília, plus two days, so a movement at
@@ -144,7 +147,9 @@ export async function syncOwner(owner: string, source: Source, store: Store,
               const since = new Date(now.getTime() - movementDays * 86400000).toISOString().slice(0, 10);
               const rows: MovementSnapshot[] = [];
               // The sold ones too: their sale is what may be missing.
+              const started = Date.now();
               for (const i of found.slice(0, maxInvestments)) {
+                if (Date.now() - started > movementBudgetMs) break;
                 for (const m of await source.investmentMovements(i.id, since)) {
                   const row = toMovementSnapshot(m, i);
                   if (row) rows.push(row);

@@ -1,10 +1,10 @@
-// Schema 32 on a COPY of the person's database: every investment operation
+// The current schema on a COPY of the person's database: every investment operation
 // and every other ledger row comes out as it went in, the sync triggers come
 // back and nothing is journaled. Only counts are printed, never values.
 //
 //   mkdir -p build/real_parity/copy
 //   cp "%LOCALAPPDATA%/Nexo/nexo.db" build/real_parity/copy/nexo.db
-//   flutter test test/real_parity/schema32_copy_test.dart
+//   flutter test test/real_parity/schema_copy_test.dart
 //   rm -rf build/real_parity
 import 'dart:io';
 
@@ -19,7 +19,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final copy = File('build/real_parity/copy/nexo.db');
-  test('schema 32 on a copy of the real database', skip: !copy.existsSync(),
+  test('current schema on a copy of the real database', skip: !copy.existsSync(),
       () async {
     sqfliteFfiInit();
     Future<Map<String, List<Map<String, Object?>>>> snapshot(
@@ -55,7 +55,7 @@ void main() {
     await DatabasePlatform.initialize(testDirectory: copy.parent.absolute.path);
     final db = await DBHelper.database;
     try {
-      expect(await db.getVersion(), 32);
+      expect(await db.getVersion(), DBHelper.schemaVersion);
       final table = await db.rawQuery(
           "SELECT sql FROM sqlite_master WHERE name = 'investment_operations'");
       expect(table.single['sql'] as String,
@@ -81,7 +81,7 @@ void main() {
           'ok');
       final positions = await InvestmentRepository().load();
       // ignore: avoid_print
-      print('schema $oldVersion → 32: $rows linhas conferidas, '
+      print('schema $oldVersion → ${DBHelper.schemaVersion}: $rows linhas conferidas, '
           '${before['investment_operations']!.length} operações de '
           'investimento, ${positions.length} ativos, '
           '${triggersBefore.length} gatilhos, sync ${synced ? 'ligado' : 'desligado'}');

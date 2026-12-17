@@ -543,6 +543,16 @@ await test('movements: read for what was sold too; a failure keeps the rest', as
   const later = { now: new Date(now.getTime() + 2 * 3600000), only: 'item-1' };
   const [bad] = await syncOwner('owner', { ...src, investmentMovements: async () => { throw new PluggyError(404, false); } }, store, later);
   assert.deepEqual([bad.fetched, bad.positions, bad.movements, kept.length], [true, 1, 'pluggy_404', 1]);
+  const clock = Date.now;
+  try {
+    let at = clock();
+    Date.now = () => at;
+    const slow = { ...src, investmentMovements: async (id, since) => { at += 41000; return await src.investmentMovements(id, since); } };
+    const [cut] = await syncOwner('owner', slow, store, { now: new Date(now.getTime() + 4 * 3600000), only: 'item-1' });
+    assert.deepEqual([cut.fetched, cut.movements, kept.at(-1)[1]], [true, 1, ['m-p1']], 'a slow bank does not lose the rest of the reading');
+  } finally {
+    Date.now = clock;
+  }
 });
 
 await test('webhook: only a fresh signature of Pluggy, and only a connection to read', async () => {
