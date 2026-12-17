@@ -30,6 +30,7 @@ Legenda: **ok** cobre o que a tela faz, com os mesmos números e as mesmas regra
 |---|---|---|---|
 | Hoje: resumo do mês, saldos, cartões | get_financial_summary, get_accounts, get_card_invoices | ok | |
 | Hoje: resumo do dia | get_daily_digest | ok | |
+| Panorama numa chamada | get_overview (só leitura) | ok | 1.20: contas, faturas, recorrentes do mês, próximos 7 e 30 dias, objetivos, banco e fila |
 | Hoje: personalizar cartões | set_setting (`homeCards`) | ok | vale no aparelho que gravar |
 | Hoje: "é a renda do mês?" | update_transaction (`recurring_income_id`) | ok | só metadado; saldo igual |
 | Hoje: objetivos travados | set_setting (`lockedGoalIds`) | ok | compartilhada |
@@ -59,6 +60,8 @@ Legenda: **ok** cobre o que a tela faz, com os mesmos números e as mesmas regra
 | Contas: criar, alterar, excluir | add_account, update_account, delete_account | ok | conta de pagamento, mínimo, lembrete, total dos bancos, cor |
 | Conferir saldo com o banco | get_bank_accounts, adjust_account_balance | ok | soma várias contas do banco vinculadas à mesma do Nexo |
 | Conferir com o banco, item a item | reconcile_account | ok | o que está no banco e não no Nexo, e o contrário; quanto da diferença isso explica |
+| Faturamento do ano contra o teto do MEI | get_yearly_revenue (só leitura) | ok | 1.20: recebido, previsto pelas recorrentes e teto proporcional no ano da abertura |
+| "No banco está X": conferir vários saldos e a fatura | check_balances (só leitura) | ok | 1.20: diferença por conta, o que explica e o que sobra |
 | Vincular conta do banco | link_bank_account | ok | não mexe em saldo |
 | Fatura do cartão com extrato | get_card_invoices (`include_transactions`) | ok | compra no dia do fechamento vai para a seguinte |
 | Fatura oficial do banco ao lado | get_bank_accounts | ok | |
@@ -99,8 +102,10 @@ Legenda: **ok** cobre o que a tela faz, com os mesmos números e as mesmas regra
 | Análises: por categoria, agrupado | get_spending_by_category, get_spending_breakdown | ok | conta, subcategoria, dia da semana, tipo de gasto, estabelecimento |
 | Análises: tendência, patrimônio, projeção | get_monthly_trend, get_net_worth, get_cash_projection | ok | taxa de poupança, menor saldo previsto |
 | Simular (Mais e Ctrl+K) | simulate_cash (só leitura) | ok | 1.19: entrada, saída, venda de bem, venda de investimento na liquidação, pagamento parcial de fatura com juros do rotativo (`interest_monthly_percent` em update_account); nada é gravado |
+| Comparar formas de comprar | compare_purchase (só leitura) | ok | 1.20: à vista, parcelado, Price, SAC e consórcio, com o custo de ter o bem e o peso na renda |
 | Pedidos do Claude: situação, lista | get_request_status, list_requests | ok | |
-| Desfazer pedido | undo_request; botão Desfazer no app | ok | recusa se algo mudou depois |
+| Desfazer pedido | undo_request; botão Desfazer no app | ok | recusa se algo mudou depois; 1.20: cancela o que ainda espera na fila |
+| Vários pedidos com um sim | run_batch | ok | 1.20: confere tudo antes; um passo errado não envia nada; reenviar não duplica |
 | Registro "feito pelo Claude" no app | Sincronizar dispositivos › Feito pelo Claude | ok | |
 | O que dá para fazer | describe_app_capabilities | ok | gerado do código; o teste confere com a lista de ferramentas |
 

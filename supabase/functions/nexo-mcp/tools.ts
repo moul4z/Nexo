@@ -2,7 +2,7 @@
 // something is unknown (another currency, no data) the answer says so.
 import {
   analyze, cents, currencyOf, day, isCalendarDay, isNeutral, isoDay, type Ledger, meta, metadataIndex,
-  money, monthFilter, num, previousMonth, type Row, text,
+  money, monthFilter, nextOnly, num, previousMonth, type Row, text,
 } from "./finance.ts";
 import { countryOf, FX_SCALE, position } from "./portfolio.ts";
 
@@ -189,7 +189,7 @@ export function cardLimitAlerts(l: Ledger, today: string, days = 30) {
     let free = limit - Math.max(owed, 0);
     const charges = l.recurring
       .filter((r) => r.account_id === card.id && r.payment_type !== "income")
-      .map((r) => ({ r, next: day(text(r.next_date)), amount: cents(num(r.amount)) }))
+      .map((r) => ({ r, next: nextOnly(r)?.date ?? day(text(r.next_date)), amount: nextOnly(r)?.cents ?? cents(num(r.amount)) }))
       .filter(({ r, next }) => next <= until && (typeof r.end_date !== "string" || next <= day(r.end_date)))
       .sort((a, b) => a.next.localeCompare(b.next));
     for (const c of charges) {
@@ -383,12 +383,12 @@ export function callTool(name: string, rawArgs: unknown, l: Ledger, today: strin
         .map((b) => ({ ...b, overdue: b.due < today }));
       const recurring = l.recurring
         .filter((r) => r.payment_type !== "income")
-        .map((r) => ({ r, next: day(text(r.next_date)) }))
+        .map((r) => ({ r, next: nextOnly(r)?.date ?? day(text(r.next_date)) }))
         .filter(({ r, next }) =>
           next <= until && (typeof r.end_date !== "string" || next <= day(r.end_date)))
         .sort((a, b) => a.next.localeCompare(b.next))
         .map(({ r, next }) => ({
-          name: text(r.name), amount: money(cents(num(r.amount))), next_date: next,
+          name: text(r.name), amount: money(nextOnly(r)?.cents ?? cents(num(r.amount))), next_date: next,
           account: accountName(l, text(r.account_id)), overdue: next < today, kind: "previsto",
         }));
       return {

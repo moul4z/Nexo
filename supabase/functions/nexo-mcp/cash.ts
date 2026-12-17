@@ -2,8 +2,8 @@
 // (lib/services/cash_forecast.dart, daily_spending.dart and
 // cash_simulation.dart). Both sides run the cases in
 // test/fixtures/forecast_cases.json. Nothing here records anything.
-import { cents, currencyOf, day, isNeutral, type Ledger, meta, metadataIndex, money, num, recurringCents, type Row, text } from "./finance.ts";
-import { cardInvoices, cycleFor, occurrences } from "./invoices.ts";
+import { cents, currencyOf, day, isNeutral, type Ledger, meta, metadataIndex, money, num, type Row, text } from "./finance.ts";
+import { cardInvoices, cycleFor, planned } from "./invoices.ts";
 import { availableOn } from "./settlement.ts";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -69,9 +69,9 @@ export function projection(l: Ledger, today: string, until: string, daily: Daily
   for (const r of l.recurring) {
     if (credit.has(text(r.account_id))) continue; // card bills arrive through the invoice
     if (!main.some((a) => a.id === r.account_id)) continue;
-    for (const d of occurrences(r, until)) {
+    for (const { date: d, cents: amount } of planned(r, until)) {
       items.push({ date: d < today ? today : d, what: `${text(r.name)} (recorrente${d < today ? `, atrasada desde ${d}` : ""})`,
-        amount: (r.payment_type === "income" ? 1 : -1) * recurringCents(r), kind: "recurring" });
+        amount: (r.payment_type === "income" ? 1 : -1) * amount, kind: "recurring" });
     }
   }
   const metas = metadataIndex(l);
@@ -106,8 +106,12 @@ export function projection(l: Ledger, today: string, until: string, daily: Daily
       const e = estimated.get(c.end) ?? estimated.set(c.end, { due: c.due, cents: 0 }).get(c.end)!;
       e.cents += perDay;
     }
+    // Money paid beyond what is entered covers what is still to come.
+    let credit = cents(card.credit ?? 0);
     const invoiceItem = (closing: string, due: string, entered: number, extra: number, recurring?: number) => {
-      const owed = Math.max(entered + extra, 0);
+      const covered = due > until ? 0 : Math.min(credit, Math.max(entered + extra, 0));
+      credit -= covered;
+      const owed = Math.max(entered + extra - covered, 0);
       if (due > until || owed <= 0) return;
       const late = due < today;
       items.push({
@@ -118,14 +122,17 @@ export function projection(l: Ledger, today: string, until: string, daily: Daily
         kind: "invoice", cardId: card.card_id, closing,
       });
     };
+    const rows: { closing: string; due: string; entered: number; extra: number; recurring?: number }[] = [];
     for (const inv of card.invoices) {
       const extra = estimated.get(inv.closing_date)?.cents ?? 0;
       estimated.delete(inv.closing_date);
       if (!inv.due_date) continue;
       const planned = inv.expected_recurring ? cents(inv.expected_recurring) : 0;
-      invoiceItem(inv.closing_date, inv.due_date, cents(inv.total) + planned - cents(inv.paid), extra, planned || undefined);
+      rows.push({ closing: inv.closing_date, due: inv.due_date, entered: cents(inv.remaining) + planned, extra, recurring: planned || undefined });
     }
-    for (const [closing, e] of estimated) if (e.due) invoiceItem(closing, e.due, 0, e.cents);
+    for (const [closing, e] of estimated) if (e.due) rows.push({ closing, due: e.due, entered: 0, extra: e.cents });
+    rows.sort((a, b) => a.closing.localeCompare(b.closing));
+    for (const r of rows) invoiceItem(r.closing, r.due, r.entered, r.extra, r.recurring);
   }
   items.sort((a, b) => a.date.localeCompare(b.date));
   return { start, items, leftOut };

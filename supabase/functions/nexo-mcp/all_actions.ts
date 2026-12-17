@@ -2,6 +2,7 @@
 // categories, goals, investments, loans, money lent, assets and the
 // wishlist. Reads come from the synced ledger; changes are requests the app
 // applies with its own rules (the same calls as its screens).
+import { yieldArg, yieldField, yieldOf, yieldView } from "./fixed_income.ts";
 import { cents, day, isCalendarDay, type Ledger, money, num, type Row, text } from "./finance.ts";
 import { balanceCents, ToolInputError, type ToolDefinition } from "./tools.ts";
 import { cardInvoices } from "./invoices.ts";
@@ -130,17 +131,17 @@ export const allActions: (ToolDefinition & { destructive?: boolean })[] = [
       ticker: { type: "string", maxLength: 12 },
       institution: { type: "string", maxLength: 60, description: "Corretora onde fica guardado (Rico, Inter Global…)." },
       currency: currencyField, fx_rate: rateField,
-      quantity: { type: "number", exclusiveMinimum: 0, maximum: 1000000 },
+      quantity: { type: "number", exclusiveMinimum: 0, maximum: 1000000, description: "Obrigatória, menos em renda fixa com yield" },
       total: { ...amountField, description: "Valor total na moeda do ativo, com taxas." }, date: dateField,
-      cash_account_id: idField,
-    }, ["name", "asset_class", "quantity", "total", "date"]),
+      cash_account_id: idField, yield: yieldField,
+    }, ["name", "asset_class", "total", "date"]),
   },
   {
     name: "record_investment_operation", title: "Compra, venda ou provento",
     description: "Registra compra/aporte, venda/resgate ou provento de um ativo. Com cash_account_id movimenta a conta da moeda do ativo (não é gasto; provento entra como receita). Ativo em USD pede fx_rate; provento dos EUA: total é o líquido que chegou e tax_withheld o imposto retido na fonte.",
     inputSchema: obj({
       investment_id: idField, kind: { type: "string", enum: ["buy", "sell", "income"] },
-      quantity: { type: "number", exclusiveMinimum: 0, maximum: 1000000, description: "Obrigatório em compra e venda" },
+      quantity: { type: "number", exclusiveMinimum: 0, maximum: 1000000, description: "Obrigatória em compra e venda, menos em renda fixa com yield (o app calcula pelo valor; no resgate, total é o que caiu na conta)" },
       total: { ...amountField, description: "Valor total na moeda do ativo." }, date: dateField, cash_account_id: idField,
       fx_rate: rateField,
       tax_withheld: { type: "number", minimum: 0, maximum: 1000000000, description: "Só provento: imposto retido na fonte, na moeda do ativo." },
@@ -470,6 +471,7 @@ export async function callAllAction(name: string, rawArgs: unknown, l: Ledger, t
             average_price: p.quantity > 0 ? Math.round(p.nativeCost / (p.quantity / 1e6)) / 100 : undefined,
             value_brl: money(p.value), cost_brl: money(p.cost),
             ...(foreign ? { rate: p.fxMicros / FX_SCALE, price_effect_brl: money(p.priceEffect), fx_effect_brl: money(p.fxEffect) } : {}),
+            yield: yieldView(i),
             archived: i.archived === 1,
             operations: ops.map((o) => ({
               id: text(o.id), kind: text(o.kind), date: day(text(o.date)), quantity: num(o.quantity) / 1e6,
@@ -482,7 +484,7 @@ export async function callAllAction(name: string, rawArgs: unknown, l: Ledger, t
       };
     }
     case "add_investment": {
-      only(args, ["name", "asset_class", "ticker", "institution", "currency", "fx_rate", "quantity", "total", "date", "cash_account_id"]);
+      only(args, ["name", "asset_class", "ticker", "institution", "currency", "fx_rate", "quantity", "total", "date", "cash_account_id", "yield"]);
       const date = dateArg(args, "date", true)!;
       if (date > today) throw new ToolInputError("date não pode ser no futuro.");
       const currency = args.currency === undefined ? "BRL" : oneOf(args, "currency", ["BRL", "USD"]);
@@ -490,13 +492,17 @@ export async function callAllAction(name: string, rawArgs: unknown, l: Ledger, t
       const rawTicker = (str(args, "ticker", 12, false) ?? "").toUpperCase();
       if (rawTicker && !/^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(rawTicker)) throw new ToolInputError("ticker inválido.");
       const total = reais(args, "total")!;
+      const earns = args.yield === undefined ? undefined : yieldArg(args.yield);
+      if (earns && (args.asset_class !== "Renda fixa" || currency !== "BRL")) throw new ToolInputError("yield só vale para Renda fixa em reais.");
       const body: Args = {
         name: str(args, "name", 80),
         asset_class: oneOf(args, "asset_class", ["Ações", "FIIs", "ETFs", "Renda fixa", "Cripto", "Outros"]),
         // The fractional market (BPAC11F) is the same asset as BPAC11.
         ticker: currency === "BRL" ? rawTicker.replace(/^([A-Z]{4}\d{1,2})F$/, "$1") : rawTicker,
         institution: str(args, "institution", 60, false) ?? "",
-        quantity_micros: quantityMicros(args, true), cents: total, date,
+        // One unit per real: a deposit has no natural quantity.
+        quantity_micros: earns && args.quantity === undefined ? total * 10000 : quantityMicros(args, true), cents: total, date,
+        ...(earns ? { yield: earns } : {}),
       };
       if (currency !== "BRL") {
         body.currency = currency;
@@ -524,7 +530,7 @@ export async function callAllAction(name: string, rawArgs: unknown, l: Ledger, t
       const total = reais(args, "total")!;
       const body: Args = {
         investment_id: text(inv.id), kind, cents: total, date,
-        quantity_micros: kind === "income" ? 0 : quantityMicros(args, true),
+        ...(kind === "income" ? { quantity_micros: 0 } : yieldOf(inv) && args.quantity === undefined ? {} : { quantity_micros: quantityMicros(args, true) }),
         created_at: new Date().toISOString(),
       };
       if (fx !== undefined) body.brl_cents = Math.round(total * fx / FX_SCALE);

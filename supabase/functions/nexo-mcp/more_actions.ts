@@ -2,10 +2,12 @@
 // categories, savings goals and card invoices. Requests are applied by the
 // app with its own rules; reads come from the synced ledger.
 import {
-  cents, currencyOf, day, isCalendarDay, isNeutral, type Ledger, meta, metadataIndex, money, num, type Row, text,
+  cents, currencyOf, day, type Foreign, foreignNet, foreignOf, isCalendarDay, isNeutral, type Ledger, meta, metadataIndex, money, nextOnly, num, type Row, text,
 } from "./finance.ts";
 import { ToolInputError, type ToolDefinition } from "./tools.ts";
 import { sharedSettings } from "./settings.ts";
+import { cardInvoices } from "./invoices.ts";
+import { recurringMonth } from "./recurring.ts";
 
 type Args = Record<string, unknown>;
 type Enqueue = (kind: string, args: Record<string, unknown>) => Promise<{ id: string; status: string }>;
@@ -47,12 +49,39 @@ const splitField = {
 
 export const readOnlyMore = new Set(["get_recurring", "get_budgets", "get_goals"]);
 
+const foreignField = {
+  type: "object", additionalProperties: false, required: ["amount", "rate"],
+  description:
+    "Receita paga em outra moeda (salário em dólar): o app calcula quanto chega em reais. Cotação e taxa são estimativas da pessoa e " +
+    "podem mudar a qualquer momento; o valor real entra ao confirmar o recebimento (pay_recurring com amount). Sem amount em reais no pedido.",
+  properties: {
+    currency: { type: "string", enum: ["USD", "EUR", "GBP"], description: "Padrão USD" },
+    amount: { type: "number", exclusiveMinimum: 0, maximum: 10000000, description: "Valor na moeda de fora" },
+    rate: { type: "number", exclusiveMinimum: 0, maximum: 1000, description: "Reais por unidade da moeda (estimativa)" },
+    fee: { type: "number", minimum: 0, maximum: 100, description: "Taxa atual da conversão (padrão 0)" },
+    fee_kind: { type: "string", enum: ["percent", "per_unit"], description: "percent: % do valor; per_unit: reais descontados por unidade (spread). Pergunte se não estiver claro" },
+    then_fee: { type: "number", minimum: 0, maximum: 100, description: "Taxa que passa a valer depois" },
+    then_after: { type: "integer", minimum: 1, maximum: 600, description: "Depois de quantos recebimentos, a partir de agora, then_fee passa a valer" },
+  },
+};
+const nextOnlyField = {
+  type: ["object", "null"], additionalProperties: false,
+  description: "Muda só a próxima ocorrência (dia e/ou valor em reais), sem mexer na regra; as seguintes continuam iguais. null desfaz.",
+  properties: { date: dateField, amount: amountField },
+};
+
 export const moreActions: (ToolDefinition & { destructive?: boolean })[] = [
   {
     name: "get_recurring",
     title: "Recorrentes e assinaturas",
-    description: "Lista contas fixas, assinaturas e parcelamentos ativos com a próxima ocorrência, para pagar, pular ou corrigir.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description: "Lista contas fixas, assinaturas e parcelamentos ativos com a próxima ocorrência, para pagar, pular ou corrigir, " +
+      "e month: tudo o que entra e sai no mês pelas recorrentes (pago, atrasado e previsto), com o dia da cobrança e cash_on, " +
+      "o dia em que pesa no caixa (no cartão, o vencimento da fatura).",
+    inputSchema: {
+      type: "object",
+      properties: { month: { type: "string", pattern: "^\\d{4}-\\d{2}$", description: "Mês da visão (AAAA-MM). Padrão: o atual" } },
+      additionalProperties: false,
+    },
   },
   {
     name: "pay_recurring",
@@ -104,8 +133,9 @@ export const moreActions: (ToolDefinition & { destructive?: boolean })[] = [
         kind: { type: "string", enum: ["subscription", "installment"], description: "Padrão subscription (fixa)" },
         iof_percent: iofField,
         split_with: splitField,
+        foreign: foreignField,
       },
-      required: ["name", "type", "amount", "account_id", "category_id", "first_date"],
+      required: ["name", "type", "account_id", "category_id", "first_date"],
       additionalProperties: false,
     },
   },
@@ -134,6 +164,8 @@ export const moreActions: (ToolDefinition & { destructive?: boolean })[] = [
         reminder_time: { type: "string", pattern: "^\\d{2}:\\d{2}$" },
         iof_percent: { ...iofField, type: ["number", "null"], description: iofField.description + " null ou 0 tira." },
         split_with: { ...splitField, type: ["array", "null"], description: splitField.description + " Lista vazia ou null tira." },
+        foreign: { ...foreignField, type: ["object", "null"], description: foreignField.description + " Informe o objeto inteiro; null volta a ser em reais." },
+        next_only: nextOnlyField,
       },
       required: ["id"],
       additionalProperties: false,
@@ -242,7 +274,8 @@ export const moreActions: (ToolDefinition & { destructive?: boolean })[] = [
     title: "Pagar fatura",
     description:
       "Registra o pagamento da fatura de um cartão saindo de uma conta (é transferência, não gasto novo). " +
-      "Padrão: a fatura fechada mais recente e o valor que falta dela.",
+      "Como no banco, o valor abate primeiro da fatura mais antiga em aberto. Padrão: até a fatura fechada mais recente, " +
+      "com o valor que falta dela e das anteriores. Para pagar até outra, informe closing_date (de get_card_invoices).",
     inputSchema: {
       type: "object",
       properties: {
@@ -250,6 +283,7 @@ export const moreActions: (ToolDefinition & { destructive?: boolean })[] = [
         from_account_id: idField,
         amount: amountField,
         invoice: { type: "string", enum: ["closed", "current"], description: "Padrão closed" },
+        closing_date: { ...dateField, description: "Fechamento da fatura (AAAA-MM-DD), como em get_card_invoices; no lugar de invoice" },
         date: { ...dateField, description: "Quando foi pago (AAAA-MM-DD). Padrão: hoje." },
       },
       required: ["card_id", "from_account_id"],
@@ -353,6 +387,47 @@ const pending = (id: string, what: string) => ({
   status: "pendente",
   message: `Pedido enviado ao Nexo (${what}). O celular ou o PC grava sozinho, mesmo com o app fechado (em segundos com o aviso do servidor, ou na checagem de 15 em 15 min); confira com get_request_status.`,
 });
+/// The pay in another currency as the app keeps it: then_at is the count of
+/// receipts (since the recurring began) at which the fee changes.
+function foreignArg(args: Args, type: string, done: number): Foreign | undefined {
+  const f = args.foreign as Args | undefined;
+  if (f === undefined) return undefined;
+  if (!f || typeof f !== "object" || Array.isArray(f)) throw new ToolInputError("foreign deve ser um objeto.");
+  if (type !== "income") throw new ToolInputError("foreign só vale para receita.");
+  only(f, ["currency", "amount", "rate", "fee", "fee_kind", "then_fee", "then_after"]);
+  const n = (key: string, min: number, max: number, required: boolean): number | undefined => {
+    const v = f[key];
+    if (v === undefined && !required) return undefined;
+    if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max) throw new ToolInputError(`foreign.${key} deve ser um número entre ${min} e ${max}.`);
+    return v;
+  };
+  const currency = f.currency ?? "USD";
+  if (!["USD", "EUR", "GBP"].includes(currency as string)) throw new ToolInputError("foreign.currency deve ser USD, EUR ou GBP.");
+  const kind = f.fee_kind ?? "percent";
+  if (kind !== "percent" && kind !== "per_unit") throw new ToolInputError("foreign.fee_kind deve ser percent ou per_unit.");
+  const then = n("then_fee", 0, 100, false), after = n("then_after", 1, 600, false);
+  if ((then === undefined) !== (after === undefined)) throw new ToolInputError("foreign: then_fee e then_after vão juntos.");
+  if (after !== undefined && !Number.isInteger(after)) throw new ToolInputError("foreign.then_after deve ser inteiro.");
+  const out: Foreign = {
+    currency: currency as string, amount: n("amount", 0.01, 10000000, true)!, rate: n("rate", 0.0001, 1000, true)!,
+    fee: n("fee", 0, 100, false) ?? 0, fee_kind: kind,
+    ...(then === undefined ? {} : { then_fee: then, then_at: done + after! }),
+  };
+  if (foreignNet(out, done) <= 0 || foreignNet(out, done + 600) <= 0) throw new ToolInputError("foreign: a taxa consome todo o valor.");
+  return out;
+}
+
+function foreignView(r: Row) {
+  const f = foreignOf(r);
+  if (!f) return undefined;
+  const done = num(r.paid_payments);
+  return {
+    currency: f.currency, amount: f.amount, rate: f.rate, fee: f.fee, fee_kind: f.fee_kind,
+    then_fee: f.then_fee, then_after: f.then_at === undefined ? undefined : Math.max(0, f.then_at - done),
+    arrives_next: money(foreignNet(f, done)),
+  };
+}
+
 const unit: Record<string, string> = { daily: "days", weekly: "weeks", monthly: "months", yearly: "years" };
 const unitLabel: Record<string, string> = { days: "dia(s)", weeks: "semana(s)", months: "mês(es)", years: "ano(s)" };
 
@@ -447,8 +522,27 @@ export async function callMoreAction(name: string, rawArgs: unknown, l: Ledger, 
   if (typeof args !== "object" || Array.isArray(args)) throw new ToolInputError("Argumentos inválidos.");
   switch (name) {
     case "get_recurring": {
-      only(args, []);
+      only(args, ["month"]);
+      const month = args.month === undefined ? today.slice(0, 7) : str(args, "month", 7);
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ToolInputError("month é AAAA-MM.");
+      const items = recurringMonth(l, month, today);
+      // Only the main currency adds up; the others show in their own.
+      const total = (type: string) => items
+        .filter((i) => (i.recurring.payment_type === "income" ? "income" : "expense") === type &&
+          (text(i.account?.currency) || l.mainCurrency) === l.mainCurrency)
+        .reduce((s, i) => s + i.cents, 0);
+      const income = total("income"), expense = total("expense");
       return {
+        month: {
+          month, income: money(income), expense: money(expense), left: money(income - expense),
+          items: items.map((i) => ({
+            id: text(i.recurring.id), name: text(i.recurring.name), type: text(i.recurring.payment_type) || "expense",
+            account: text(i.account?.name), on_card: i.account?.type === "credit" || undefined,
+            date: i.date, cash_on: i.cashOn, amount: money(i.cents),
+            currency: (text(i.account?.currency) || l.mainCurrency) === l.mainCurrency ? undefined : text(i.account?.currency),
+            state: { paid: i.recurring.payment_type === "income" ? "recebida" : "paga", late: "atrasada", planned: "prevista" }[i.state],
+          })),
+        },
         recurring: (l.recurring ?? [])
           .filter((r) => !r.end_date || nextOf(r) <= day(text(r.end_date)))
           .map((r) => ({
@@ -462,6 +556,8 @@ export async function callMoreAction(name: string, rawArgs: unknown, l: Ledger, 
             kind: text(r.recurring_type) === "installment" ? "parcelamento" : "fixa/assinatura",
             iof_percent: num(r.iof_percent) > 0 ? num(r.iof_percent) : undefined,
             split_with: splitOf(r).length ? splitOf(r) : undefined,
+            foreign: foreignView(r),
+            next_only: nextOnly(r) ? { date: nextOnly(r)!.date, amount: nextOnly(r)!.cents === undefined ? undefined : money(nextOnly(r)!.cents!) } : undefined,
             account: text(find(l.accounts, r.account_id)?.name),
             account_id: text(r.account_id),
             category: text(find(l.categories, r.category_id)?.name),
@@ -503,7 +599,7 @@ export async function callMoreAction(name: string, rawArgs: unknown, l: Ledger, 
     }
     case "add_recurring": {
       only(args, ["name", "type", "amount", "account_id", "category_id", "frequency", "every", "first_date", "end_date", "kind",
-        "iof_percent", "split_with"]);
+        "iof_percent", "split_with", "foreign"]);
       const type = enumArg(args, "type", ["expense", "income"], "expense");
       const a = account(l, str(args, "account_id", 256));
       category(l, str(args, "category_id", 256), type);
@@ -516,7 +612,9 @@ export async function callMoreAction(name: string, rawArgs: unknown, l: Ledger, 
       if (end && end < first) throw new ToolInputError("end_date deve ser depois de first_date.");
       const kind = enumArg(args, "kind", ["subscription", "installment"], "subscription");
       if (kind === "installment" && !end) throw new ToolInputError("Parcelamento precisa de end_date.");
-      const total = amountCents(args)!;
+      const foreign = foreignArg(args, type, 0);
+      if (foreign && args.amount !== undefined) throw new ToolInputError("Com foreign o valor em reais é calculado: tire amount.");
+      const total = foreign ? foreignNet(foreign, 0) : amountCents(args)!;
       const split = splitArg(args, type, kind, total);
       const q = await enqueue("recurring.add", {
         name: str(args, "name", 80), type, amount_cents: total, account_id: text(a.id),
@@ -524,14 +622,16 @@ export async function callMoreAction(name: string, rawArgs: unknown, l: Ledger, 
         freq_val: every, first_date: first, end_date: end ?? null, kind,
         ...(iofArg(args, type) ? { iof_percent: iofArg(args, type) } : {}),
         ...(split?.length ? { split_with: split } : {}),
+        ...(foreign ? { foreign } : {}),
       });
       return pending(q.id, "Nova recorrente");
     }
     case "update_recurring": {
       only(args, ["id", "name", "amount", "account_id", "category_id", "next_date", "end_date", "frequency", "every", "kind",
-        "notes", "reminder_enabled", "reminder_time", "iof_percent", "split_with"]);
+        "notes", "reminder_enabled", "reminder_time", "iof_percent", "split_with", "foreign", "next_only"]);
       const r = recurring(l, str(args, "id", 256));
-      const extended = ["frequency", "every", "kind", "notes", "reminder_enabled", "reminder_time", "iof_percent", "split_with"]
+      const extended = ["frequency", "every", "kind", "notes", "reminder_enabled", "reminder_time", "iof_percent", "split_with", "foreign",
+        "next_only"]
         .some((k) => args[k] !== undefined) || args.end_date === null;
       if (extended) {
         const body: Args = { id: text(r.id) };
@@ -576,7 +676,28 @@ export async function callMoreAction(name: string, rawArgs: unknown, l: Ledger, 
           body.split_with = splitArg(args, text(r.payment_type) || "expense", kind,
             (body.amount_cents as number | undefined) ?? cents(num(r.amount))) ?? [];
         }
+        if (args.foreign !== undefined) {
+          const f = args.foreign === null ? null : foreignArg(args, text(r.payment_type) || "expense", num(r.paid_payments));
+          if (f && args.amount !== undefined) throw new ToolInputError("Com foreign o valor em reais é calculado: tire amount.");
+          body.foreign = f;
+        } else if (args.amount !== undefined && foreignOf(r)) {
+          throw new ToolInputError("Esta receita é em outra moeda: mude foreign (valor, cotação ou taxa), ou só a próxima com next_only.");
+        }
+        if (args.next_only !== undefined) {
+          const o = args.next_only as Args | null;
+          if (o === null) body.next_only = null;
+          else {
+            if (typeof o !== "object" || Array.isArray(o)) throw new ToolInputError("next_only é um objeto com date e/ou amount, ou null.");
+            only(o, ["date", "amount"]);
+            const d = dateArg(o, "date"), c = amountCents(o, false);
+            if (d === undefined && c === undefined) throw new ToolInputError("next_only: informe date, amount ou os dois.");
+            body.next_only = { ...(d ? { date: d } : {}), ...(c === undefined ? {} : { amount_cents: c }) };
+          }
+        }
         return pending((await enqueue("recurring.edit", body)).id, "Alteração da recorrente");
+      }
+      if (args.amount !== undefined && foreignOf(r)) {
+        throw new ToolInputError("Esta receita é em outra moeda: mude foreign (valor, cotação ou taxa), ou só a próxima com next_only.");
       }
       const change: Args = { id: text(r.id) };
       const nm = str(args, "name", 80, false);
@@ -746,7 +867,7 @@ export async function callMoreAction(name: string, rawArgs: unknown, l: Ledger, 
       return pending(q.id, "Movimentação do objetivo");
     }
     case "pay_card_invoice": {
-      only(args, ["card_id", "from_account_id", "amount", "invoice", "date"]);
+      only(args, ["card_id", "from_account_id", "amount", "invoice", "closing_date", "date"]);
       const card = account(l, str(args, "card_id", 256));
       if (text(card.type) !== "credit") throw new ToolInputError("card_id deve ser um cartão de crédito.");
       const from = account(l, str(args, "from_account_id", 256));
@@ -755,6 +876,16 @@ export async function callMoreAction(name: string, rawArgs: unknown, l: Ledger, 
         card_id: text(card.id), from_account_id: text(from.id),
         invoice: enumArg(args, "invoice", ["closed", "current"], "closed"),
       };
+      const closing = dateArg(args, "closing_date");
+      if (closing !== undefined) {
+        if (args.invoice !== undefined) throw new ToolInputError("Use invoice ou closing_date, não os dois.");
+        const known = cardInvoices(l, today, text(card.id), false, { future: 14 }).cards[0]?.invoices ?? [];
+        if (!known.some((i) => i.closing_date === closing)) {
+          throw new ToolInputError(`Nenhuma fatura deste cartão fecha em ${closing}. Fechamentos: ${known.map((i) => i.closing_date).join(", ")}.`);
+        }
+        delete body.invoice;
+        body.closing_date = closing;
+      }
       const c = amountCents(args, false);
       if (c !== undefined) body.amount_cents = c;
       const paid = dateArg(args, "date");

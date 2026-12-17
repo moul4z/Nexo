@@ -56,6 +56,38 @@ export function recurringCents(r: Record<string, unknown>): number {
   if ((r.payment_type ?? "expense") !== "expense" || iof <= 0) return base;
   return Math.round(base * (100 + iof) / 100);
 }
+/// A pay in another currency: RecurringPayment.foreign in the app.
+export interface Foreign {
+  currency: string; amount: number; rate: number;
+  fee: number; fee_kind: "percent" | "per_unit"; then_fee?: number; then_at?: number;
+}
+const parsed = (raw: unknown): Record<string, unknown> | null => {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const v = JSON.parse(raw);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+};
+export function foreignOf(r: Record<string, unknown>): Foreign | null {
+  const f = parsed(r.foreign_json);
+  return f && num(f.amount) > 0 && num(f.rate) > 0 ? f as unknown as Foreign : null;
+}
+/// What arrives in the account at the receipt number [done] (from 0), in
+/// cents: converted at the estimated rate, without the fee in force then.
+export function foreignNet(f: Foreign, done: number): number {
+  const fee = f.then_fee !== undefined && f.then_at !== undefined && done >= f.then_at ? f.then_fee : f.fee ?? 0;
+  return Math.max(0, Math.round(f.fee_kind === "per_unit"
+    ? f.amount * (f.rate - fee) * 100
+    : f.amount * f.rate * (100 - fee)));
+}
+/// Day and amount of the next occurrence only, when the person changed them.
+export function nextOnly(r: Record<string, unknown>): { date?: string; cents?: number } | null {
+  const o = parsed(r.override_json);
+  if (!o) return null;
+  return { date: typeof o.date === "string" ? o.date.slice(0, 10) : undefined, cents: num(o.amount) > 0 ? cents(num(o.amount)) : undefined };
+}
 export const day = (iso: string): string => iso.slice(0, 10);
 
 /// A day that exists, as AAAA-MM-DD. The engine alone accepts 2026-02-30

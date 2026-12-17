@@ -3,6 +3,7 @@
 // changes are requests the app applies through the same calls as its
 // screens. Batch changes have a dry run, and every recorded request can be
 // undone (undo_request).
+import { yieldArg, yieldField } from "./fixed_income.ts";
 import {
   analyze, cents, currencyOf, day, isCalendarDay, isNeutral, type Ledger, meta, metadataIndex, money, num, recurringCents,
   type Row, text,
@@ -10,7 +11,7 @@ import {
 import { balanceCents, callTool, ToolInputError, type ToolDefinition } from "./tools.ts";
 import { envelopeById, envelopes, spendingTypes } from "./envelopes.ts";
 import { checkSetting, settingDefs, sharedSettings } from "./settings.ts";
-import { cardInvoices, occurrences } from "./invoices.ts";
+import { cardInvoices, occurrences, transferToCardWarning } from "./invoices.ts";
 import { dailyAverage, projection, type SimEvent, simulate, walk } from "./cash.ts";
 import { reconcileAccount } from "./inbox.ts";
 import { FX_SCALE, lastRate, position, ratio } from "./portfolio.ts";
@@ -160,7 +161,7 @@ export const parityActions: (ToolDefinition & { destructive?: boolean })[] = [
   },
   {
     name: "undo_request", title: "Desfazer um pedido",
-    description: "Desfaz um pedido já gravado (lançamento, edição, exclusão, lote, configuração…), voltando os dados e os saldos ao que eram. Recusa se algo mudou depois. Veja os pedidos com list_requests.",
+    description: "Também cancela um pedido que ainda espera na fila. Desfaz um pedido já gravado (lançamento, edição, exclusão, lote, configuração…), voltando os dados e os saldos ao que eram. Recusa se algo mudou depois. Veja os pedidos com list_requests.",
     destructive: true,
     inputSchema: obj({ id: idField }, ["id"]),
   },
@@ -181,10 +182,11 @@ export const parityActions: (ToolDefinition & { destructive?: boolean })[] = [
   },
   {
     name: "update_investment", title: "Corrigir dados do ativo",
-    description: "Corrige nome, código (ticker) e corretora de um ativo (ids em get_investments). Quantidades, operações e dinheiro não mudam. Corretora vazia tira a corretora.",
+    description: "Corrige nome, código (ticker), corretora e rendimento (yield, renda fixa) de um ativo (ids em get_investments). Quantidades, operações e dinheiro não mudam. Corretora vazia tira a corretora.",
     inputSchema: obj({ id: idField, name: { type: "string", minLength: 1, maxLength: 120 },
       ticker: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9.\\-]{0,11}$" },
-      institution: { type: "string", maxLength: 120, description: "Corretora ou banco onde o ativo está" } }, ["id"]),
+      institution: { type: "string", maxLength: 120, description: "Corretora ou banco onde o ativo está" },
+      yield: { ...yieldField, type: ["object", "null"], description: yieldField.description + " Informe o objeto inteiro; null volta ao valor informado à mão." } }, ["id"]),
   },
   {
     name: "record_investment_event", title: "Desdobramento, grupamento ou bonificação",
@@ -279,7 +281,7 @@ export const parityActions: (ToolDefinition & { destructive?: boolean })[] = [
   },
   {
     name: "confirm_suggestion_as_transfer", title: "Sugestão do banco como transferência",
-    description: "Registra uma sugestão do Open Finance como transferência entre duas contas suas (não é gasto nem receita). Pagamento de fatura de cartão não é aqui: use pay_card_invoice (o app liga a sugestão ao pagamento sozinho); uma transferência para o cartão não dá baixa na fatura.",
+    description: "Registra uma sugestão do Open Finance como transferência entre duas contas suas (não é gasto nem receita). Pagamento de fatura de cartão não é aqui: use pay_card_invoice (o app liga a sugestão ao pagamento sozinho).",
     inputSchema: obj({ id: idField, from_account_id: idField, to_account_id: idField }, ["id", "from_account_id", "to_account_id"]),
   },
   {
@@ -599,7 +601,8 @@ export async function callParityAction(name: string, rawArgs: unknown, l: Ledger
           open_finance: { read: ["list_suggestions", "get_bank_sync_status", "get_import_rules", "get_bank_accounts", "reconcile_account"], write: ["confirm_suggestion", "confirm_suggestion_as_transfer", "link_suggestion", "ignore_suggestions", "save_import_rule", "delete_import_rule", "refresh_bank_data", "link_bank_account"] },
           configurações: { read: ["get_settings"], write: ["set_setting", "set_spending_targets"] },
           análises: { read: ["get_financial_summary", "get_spending_by_category", "get_spending_breakdown", "get_monthly_trend", "get_net_worth", "get_cash_projection", "simulate_cash"] },
-          pedidos: { read: ["get_request_status", "list_requests", "describe_app_capabilities"], write: ["undo_request"] },
+          panorama: { read: ["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue"] },
+          pedidos: { read: ["get_request_status", "list_requests", "describe_app_capabilities"], write: ["undo_request", "run_batch"] },
         },
         spending_types: envelopes.map((e) => ({ id: e.id, name: e.name, default_percent: e.defaultShare, what: e.hint })),
         category_icons: categoryIcons.map((name, i) => ({ icon: i + 1, name })),
@@ -814,8 +817,18 @@ export async function callParityAction(name: string, rawArgs: unknown, l: Ledger
       if (!/^[0-9a-f-]{36}$/.test(id)) throw new ToolInputError("id de pedido inválido.");
       const r = await deps.request(id);
       if (!r) throw new ToolInputError("Pedido não encontrado.");
+      if (r.status === "pending" && deps.cancel) {
+        const c = await deps.cancel(id);
+        if (c.cancelled) {
+          return {
+            request_id: id, status: "cancelado",
+            message: "O pedido ainda estava na fila e foi cancelado: nada foi gravado. Pedidos feitos depois dele que usam o que ele criaria serão recusados pelo app.",
+          };
+        }
+        if (c.status === "done") throw new ToolInputError("O app acabou de gravar este pedido. Chame undo_request de novo para desfazer.");
+      }
       if (r.status === "pending" || r.status === "applying") {
-        throw new ToolInputError("O pedido ainda não foi gravado; espere o app gravar para desfazer.");
+        throw new ToolInputError("Um aparelho está gravando este pedido agora; espere alguns segundos e chame undo_request de novo.");
       }
       if (r.status !== "done") throw new ToolInputError("O pedido foi recusado: não há o que desfazer.");
       const result = r.result ?? {};
@@ -863,7 +876,7 @@ export async function callParityAction(name: string, rawArgs: unknown, l: Ledger
       return pending((await enqueue("investment.archive", { id: text(inv.id), archived })).id, archived ? "Retirada da carteira" : "Volta à carteira");
     }
     case "update_investment": {
-      only(args, ["id", "name", "ticker", "institution"]);
+      only(args, ["id", "name", "ticker", "institution", "yield"]);
       const inv = find(l.investments, args.id);
       if (!inv) throw new ToolInputError("Investimento não encontrado. Use get_investments.");
       const body: Args = { id: text(inv.id) };
@@ -881,7 +894,11 @@ export async function callParityAction(name: string, rawArgs: unknown, l: Ledger
         if (typeof args.institution !== "string" || args.institution.length > 120) throw new ToolInputError("institution: até 120 letras.");
         body.institution = args.institution.trim();
       }
-      if (Object.keys(body).length === 1) throw new ToolInputError("Informe name, ticker ou institution.");
+      if (args.yield !== undefined) {
+        if (args.yield !== null && (inv.asset_class !== "Renda fixa" || (text(inv.currency) || "BRL") !== "BRL")) throw new ToolInputError("yield só vale para Renda fixa em reais.");
+        body.yield = args.yield === null ? null : yieldArg(args.yield);
+      }
+      if (Object.keys(body).length === 1) throw new ToolInputError("Informe name, ticker, institution ou yield.");
       return pending((await enqueue("investment.edit", body)).id, "Dados do ativo");
     }
     case "record_investment_event": {
@@ -1088,12 +1105,10 @@ export async function callParityAction(name: string, rawArgs: unknown, l: Ledger
       const from = account(l, args.from_account_id), to = account(l, args.to_account_id);
       if (from.id === to.id) throw new ToolInputError("Escolha contas diferentes.");
       const q = await enqueue("suggestion.transfer", { id, from_account_id: text(from.id), to_account_id: text(to.id) });
-      // The app records it as asked, but a transfer never settles an invoice.
       return to.type === "credit"
         ? {
           ...pending(q.id, "Sugestão como transferência"),
-          warning: "O destino é um cartão de crédito: a transferência muda o saldo do cartão, mas não dá baixa na fatura, que continua em aberto. " +
-            "Se a sugestão é o pagamento da fatura, desfaça este pedido com undo_request e use pay_card_invoice; o app liga a sugestão ao pagamento sozinho.",
+          warning: transferToCardWarning,
         }
         : pending(q.id, "Sugestão como transferência");
     }

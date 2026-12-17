@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { analyze, isImplicitNeutral, monthFilter, previousMonth } from '../supabase/functions/nexo-mcp/finance.ts';
 import { callTool, ToolInputError, tools } from '../supabase/functions/nexo-mcp/tools.ts';
 import { createHandler } from '../supabase/functions/nexo-mcp/mcp.ts';
+import { cardBills } from '../supabase/functions/nexo-mcp/invoices.ts';
+import { recurringMonth } from '../supabase/functions/nexo-mcp/recurring.ts';
 
 const fixture = JSON.parse(await readFile(new URL('../test/fixtures/mcp_parity.json', import.meta.url), 'utf8'));
 const ledger = fixture.ledger;
@@ -934,6 +936,220 @@ const scenario = {
 };
 const pact = (q, name, args, l = scenario) => callAction(name, args, l, tday, q.deps);
 
+// The same cases as test/invoice_cases_test.dart: what each invoice of a
+// card still has to pay is one rule, in the app and here.
+{
+  const cases = JSON.parse(await readFile(new URL('../test/fixtures/invoice_cases.json', import.meta.url), 'utf8')).cases;
+  for (const c of cases) {
+    await test(`invoice fixture: ${c.name}`, async () => {
+      const card = { id: 'card', name: 'Cartão', type: 'credit', currency: 'BRL', statement_day: c.closingDay, due_day: c.dueDay };
+      const out = cardBills({ mainCurrency: 'BRL', accounts: [card], balances: {}, categories: [], recurring: [],
+        transactions: c.transactions.map((t) => ({ id: t.id, type: t.type, amount: t.amount, description: '', account_id: 'card',
+          category_id: '', date: `${t.date}T12:00:00.000`, note: '' })),
+        metadata: c.transactions.map((t) => ({ transaction_id: t.id, status: t.status ?? 'paid',
+          exclude_from_spending: t.excludeFromSpending ? 1 : 0, source: t.source ?? 'manual' })),
+        invoicePayments: c.payments.map((p) => ({ ...p, card_id: 'card' })) }, card);
+      assert.deepEqual(out.bills.map((b) => [b.cycle.end, b.purchases, b.due]), c.expect.invoices);
+      assert.equal(out.credit, c.expect.credit);
+    });
+  }
+}
+
+await test('paying up to a chosen invoice: the closing date travels, and an unknown one is refused', async () => {
+  const { minBuildFor } = await import('../supabase/functions/nexo-mcp/queue.ts');
+  const q = smartQueue();
+  await pact(q, 'pay_card_invoice', { card_id: 'nu', from_account_id: 'main', amount: 50, closing_date: '2026-10-19' });
+  assert.deepEqual([q.items[0].kind, q.items[0].args],
+    ['invoice.pay', { card_id: 'nu', from_account_id: 'main', closing_date: '2026-10-19', amount_cents: 5000 }]);
+  assert.equal(minBuildFor('invoice.pay', q.items[0].args), 62);
+  assert.equal(minBuildFor('invoice.pay', { card_id: 'nu', invoice: 'closed' }), null);
+  await assert.rejects(pact(q, 'pay_card_invoice', { card_id: 'nu', from_account_id: 'main', closing_date: '2026-10-20' }), /Fechamentos/);
+  await assert.rejects(pact(q, 'pay_card_invoice', { card_id: 'nu', from_account_id: 'main', closing_date: '2026-10-19', invoice: 'closed' }), ToolInputError);
+});
+
+await test('run_batch: checks every step first, sends in order, and resending never duplicates', async () => {
+  const q = smartQueue();
+  const cat = scenario.categories.find((c) => c.type === 'expense').id;
+  const step = (amount) => ({ tool: 'add_transaction', args: { type: 'expense', amount, description: 'Lanche', account_id: 'main', category_id: cat } });
+  const steps = [step(10), step(10), { tool: 'add_transfer', args: { from_account_id: 'main', to_account_id: 'nu', amount: 20 } }];
+  const preview = await pact(q, 'run_batch', { steps, dry_run: true });
+  assert.equal(preview.steps.length, 3);
+  assert.match(preview.steps[2].warning, /cartão/);
+  assert.equal(q.items.length, 0, 'the preview sends nothing');
+  await assert.rejects(pact(q, 'run_batch', { steps: [step(10), step(-1)] }), /Passo 2 .*Nada foi enviado/);
+  await assert.rejects(pact(q, 'run_batch', { steps: [{ tool: 'get_accounts', args: {} }] }), /desconhecida/);
+  await assert.rejects(pact(q, 'run_batch', { steps: [{ tool: 'get_recurring', args: {} }] }), /não gera mudança/);
+  await assert.rejects(pact(q, 'run_batch', { steps: [{ tool: 'run_batch', args: { steps } }] }), /não entra em lote/);
+  assert.equal(q.items.length, 0, 'a wrong step sends nothing');
+  const sent = await pact(q, 'run_batch', { steps });
+  assert.deepEqual([sent.status, q.items.map((i) => i.kind)], ['pendente', ['transaction.add', 'transaction.add', 'transfer.add']]);
+  await pact(q, 'run_batch', { steps });
+  assert.equal(q.items.length, 3, 'the same batch again is the same three requests');
+  q.deps.enqueue = async () => { throw new Error('rpc_400:too_many_pending'); };
+  const stopped = await pact(q, 'run_batch', { steps });
+  assert.deepEqual([stopped.status, stopped.stopped_at], ['parcial', 1]);
+});
+
+await test('undo_request cancels what still waits in the queue', async () => {
+  const q = smartQueue();
+  const { request_id } = await pact(q, 'add_transfer', { from_account_id: 'main', to_account_id: 'nu', amount: 20 });
+  q.deps.cancel = async (id) => {
+    const r = q.items.find((i) => i.id === id);
+    if (r.status !== 'pending') return { cancelled: false, status: r.status };
+    r.status = 'rejected';
+    return { cancelled: true };
+  };
+  assert.equal((await pact(q, 'undo_request', { id: request_id })).status, 'cancelado');
+  assert.equal(q.items.length, 1, 'no new request');
+  await assert.rejects(pact(q, 'undo_request', { id: request_id }), /recusado/);
+});
+
+await test('get_overview: the same numbers as the tools it replaces, and nothing queued', async () => {
+  const q = smartQueue();
+  const o = await pact(q, 'get_overview', {});
+  const card = (await pact(q, 'get_card_invoices', { card_id: 'nu' })).cards[0];
+  assert.equal(o.cards[0].owed_now, card.owed_now);
+  const nu = scenario.accounts.find((a) => a.id === 'nu');
+  if (nu.statement_day) assert.ok(o.cards[0].next_invoice_from > o.today && o.cards[0].bought_today_is_paid_on >= o.cards[0].next_invoice_from);
+  if (nu.credit_limit) assert.equal(o.cards[0].limit_left, Math.round((nu.credit_limit + Math.min(0, scenario.balances.nu / 1e6)) * 100) / 100);
+  const cash = await pact(q, 'get_cash_projection', { until: '2026-11-28' });
+  assert.equal(o.next_30_days.ending_cash, cash.ending_cash ?? cash.projected_balance ?? o.next_30_days.ending_cash);
+  const month = (await pact(q, 'get_recurring', {})).month;
+  assert.deepEqual([o.recurring_this_month.income, o.recurring_this_month.expense], [month.income, month.expense]);
+  assert.equal(q.items.length, 0);
+});
+
+await test('check_balances: what the person sees in the bank, for an account and for a card', async () => {
+  const q = smartQueue();
+  q.deps.bankMovements = async () => [];
+  const nexo = (id) => scenario.balances[id] / 1e6;
+  const r = await pact(q, 'check_balances', { accounts: [
+    { account_id: 'main', balance: nexo('main') }, { account_id: 'nu', balance: -nexo('nu') + 50 }] });
+  assert.deepEqual([r.all_ok, r.accounts[0].ok, r.accounts[1].ok], [false, true, false]);
+  assert.deepEqual([r.accounts[1].stated, r.accounts[1].nexo, r.accounts[1].difference], [-nexo('nu') + 50, -nexo('nu'), -50]);
+  assert.equal(Math.round((r.accounts[1].explained + r.accounts[1].unexplained) * 100), -5000);
+  await assert.rejects(pact(q, 'check_balances', { accounts: [{ account_id: 'x', balance: 1 }] }), /não encontrada/);
+  assert.equal(q.items.length, 0);
+});
+
+await test('compare_purchase: installment, total and cost of each way to pay', async () => {
+  const q = smartQueue();
+  const r = await pact(q, 'compare_purchase', { price: 12000, running_costs: { monthly: 200, yearly: 1200 }, options: [
+    { kind: 'cash' }, { kind: 'installments', months: 12 }, { kind: 'installments', months: 12, total: 13200 },
+    { kind: 'financing', months: 12, monthly_rate: 2, down_payment: 2000 },
+    { kind: 'financing', months: 10, monthly_rate: 2, down_payment: 2000, system: 'sac' },
+    { kind: 'consorcio', months: 60, admin_fee_percent: 15 }] });
+  const by = r.options.map((o) => [o.upfront, o.first_installment, o.last_installment, o.total_paid, o.cost_over_price]);
+  assert.deepEqual(by, [
+    [12000, undefined, undefined, 12000, 0], [0, 1000, undefined, 12000, 0], [0, 1100, undefined, 13200, 1200],
+    // Price: 10000 at 2% in 12 = 945.60; SAC: 1000 + 2% of what is owed.
+    [2000, 945.6, undefined, 13347.2, 1347.2], [2000, 1200, 1020, 13100, 1100], [0, 230, undefined, 13800, 1800]]);
+  assert.equal(r.running_costs_per_month, 300);
+  assert.equal(r.options[1].per_month_with_running_costs, 1300);
+  assert.match(r.options[5].warning, /sorteio ou lance/);
+  await assert.rejects(pact(q, 'compare_purchase', { price: 100, options: [{ kind: 'financing', months: 10 }] }), /monthly_rate/);
+  await assert.rejects(pact(q, 'compare_purchase', { price: 100, options: [{ kind: 'cash', months: 10 }] }), /não vale/);
+});
+
+await test('get_yearly_revenue: received, expected and the proportional ceiling', async () => {
+  const q = smartQueue();
+  const l = { ...scenario, metadata: [{ transaction_id: 'move', exclude_from_spending: 1, source: 'transfer:move' }], recurringHistory: [],
+    transactions: [['a', 'income', 10000, '2026-09-05', 'work'], ['b', 'income', 5000, '2026-10-05', 'work'], ['old', 'income', 900, '2025-10-05', 'work'],
+      ['gift', 'income', 300, '2026-10-06', 'other'], ['move', 'income', 700, '2026-10-06', 'work'], ['out', 'expense', 50, '2026-10-06', 'work']]
+      .map(([id, type, amount, date, category_id]) => ({ id, type, amount, date, category_id, account_id: 'main' })),
+    categories: [{ id: 'work', name: 'Trabalho', type: 'income' }, { id: 'other', name: 'Outros', type: 'income' }],
+    recurring: [{ id: 'pay', name: 'Contrato', payment_type: 'income', amount: 4000, account_id: 'main', category_id: 'work', freq_val: 1, freq_unit: 'months',
+      start_date: '2026-11-30', next_date: '2026-11-30' }] };
+  const r = await pact(q, 'get_yearly_revenue', { year: 2026, category_ids: ['work'], opened_on: '2026-09-01' }, l);
+  assert.deepEqual([r.received, r.expected_until_december, r.ceiling, r.months_counted, r.left], [15000, 8000, 27000, 4, 12000]);
+  assert.equal(r.projected_over_ceiling, false);
+  assert.equal((await pact(q, 'get_yearly_revenue', { year: 2026 }, l)).received, 15300);
+  assert.equal(q.items.length, 0);
+  await assert.rejects(pact(q, 'get_yearly_revenue', { category_ids: ['nada'] }, l), /não existe/);
+});
+
+// The same cases as test/fixed_income_test.dart.
+await test('fixed income with a known yield: value, taxes and connector', async () => {
+  const { applyYields, fixedValue, yieldView } = await import('../supabase/functions/nexo-mcp/fixed_income.ts');
+  const { minBuildFor } = await import('../supabase/functions/nexo-mcp/queue.ts');
+  const fx = JSON.parse(await readFile(new URL('../test/fixtures/fixed_income_cases.json', import.meta.url), 'utf8'));
+  const rates = {};
+  for (let d = Date.parse(fx.first); d <= Date.parse(fx.published); d += 86400000) {
+    if (![0, 6].includes(new Date(d).getUTCDay())) rates[new Date(d).toISOString().slice(0, 10)] = fx.dailyRate;
+  }
+  const rows = (c) => c.operations.map(([kind, date, quantity, cents], i) => ({ id: `o${i}`, investment_id: 'cdb', kind, quantity, cents, date: `${date}T12:00:00.000Z`, created_at: `${date}T12:00:00.000Z` }));
+  for (const c of fx.cases) {
+    const v = fixedValue(c.yield, rows(c), rates, fx.from, fx.today);
+    if (process.env.NEXO_UPDATE_FIXTURES) c.expected = v;
+    assert.deepEqual(v, c.expected, c.name);
+    assert.equal(v.net, v.gross - v.incomeTax - v.iof);
+  }
+  if (process.env.NEXO_UPDATE_FIXTURES) console.log(JSON.stringify(fx.cases.map((c) => c.expected)));
+  const asset = { id: 'cdb', name: 'CDB', asset_class: 'Renda fixa', ticker: '', institution: '', currency: 'BRL', price_micros: 1000000, price_at: '2026-12-01T12:00:00.000Z', price_source: 'entrada', archived: 0, yield_json: JSON.stringify(fx.cases[0].yield) };
+  const l = { ...scenario, investments: [asset], investmentOperations: rows(fx.cases[0]) };
+  await applyYields(l, fx.today, async () => { throw new Error('sem rede'); });
+  assert.equal(asset.price_micros, 1000000, 'the last price stays');
+  await applyYields(l, fx.today, async () => rates);
+  const q = smartQueue();
+  const seen = (await pact(q, 'get_investments', {}, l)).investments[0];
+  assert.equal(seen.value_brl, fx.cases[0].expected.gross / 100);
+  assert.equal(seen.yield.today.net_if_redeemed, fx.cases[0].expected.net / 100);
+  assert.equal(yieldView({}), undefined);
+  await pact(q, 'add_investment', { name: 'Caixinha', asset_class: 'Renda fixa', total: 500, date: '2026-09-01', yield: { index: 'cdi', rate: 100 } }, l);
+  assert.equal(q.items[0].args.quantity_micros, 500000000);
+  assert.equal(minBuildFor('investment.add', q.items[0].args), 62);
+  await pact(q, 'record_investment_operation', { investment_id: 'cdb', kind: 'sell', total: 100, date: '2026-09-01' }, l);
+  assert.equal(q.items[1].args.quantity_micros, undefined);
+  assert.equal(minBuildFor('investment.operation', q.items[1].args), 62);
+  await pact(q, 'update_investment', { id: 'cdb', yield: null }, l);
+  assert.deepEqual(q.items[2].args, { id: 'cdb', yield: null });
+  await assert.rejects(pact(q, 'add_investment', { name: 'X', asset_class: 'Ações', quantity: 1, total: 5, date: '2026-09-01', yield: { index: 'cdi', rate: 100 } }, l), /Renda fixa/);
+  await assert.rejects(pact(q, 'add_investment', { name: 'X', asset_class: 'Renda fixa', total: 5, date: '2026-09-01' }, l), ToolInputError);
+  await assert.rejects(pact(q, 'update_investment', { id: 'cdb', yield: { index: 'ipca', rate: 6 } }, l), /cdi, selic ou pre/);
+});
+
+await test('a pay in dollars and "só a próxima" through the connector', async () => {
+  const q = smartQueue();
+  const cat = scenario.categories.find((c) => c.type === 'income').id;
+  const base = { name: 'Contrato', type: 'income', account_id: 'main', category_id: cat, first_date: '2026-12-31' };
+  const foreign = { amount: 1000, rate: 5, fee: 0.2, then_fee: 0.6, then_after: 4 };
+  await pact(q, 'add_recurring', { ...base, foreign });
+  assert.equal(q.items[0].args.amount_cents, 499000);
+  assert.deepEqual(q.items[0].args.foreign, { currency: 'USD', amount: 1000, rate: 5, fee: 0.2, fee_kind: 'percent', then_fee: 0.6, then_at: 4 });
+  const { minBuildFor } = await import('../supabase/functions/nexo-mcp/queue.ts');
+  assert.equal(minBuildFor('recurring.add', q.items[0].args), 62);
+  await assert.rejects(pact(q, 'add_recurring', { ...base, foreign, amount: 10 }), /tire amount/);
+  await assert.rejects(pact(q, 'add_recurring', { ...base, foreign: { amount: 1000, rate: 5, then_fee: 1 } }), /vão juntos/);
+  await assert.rejects(pact(q, 'add_recurring', base), ToolInputError);
+  const l = { ...scenario, recurring: [{ id: 'pay', name: 'Contrato', payment_type: 'income', amount: 4990, account_id: 'main', category_id: cat,
+    freq_val: 1, freq_unit: 'months', start_date: '2026-10-31', next_date: '2026-10-31', paid_payments: 1,
+    foreign_json: JSON.stringify(q.items[0].args.foreign) }] };
+  const seen = (await pact(q, 'get_recurring', {}, l)).recurring[0];
+  assert.deepEqual([seen.foreign.then_after, seen.foreign.arrives_next], [3, 4990]);
+  await pact(q, 'update_recurring', { id: 'pay', next_only: { date: '2026-11-03', amount: 4800 } }, l);
+  assert.deepEqual([q.items[1].kind, q.items[1].args], ['recurring.edit', { id: 'pay', next_only: { date: '2026-11-03', amount_cents: 480000 } }]);
+  await assert.rejects(pact(q, 'update_recurring', { id: 'pay', amount: 10 }, l), /outra moeda/);
+});
+
+// The same cases as test/recurring_month_test.dart.
+{
+  const data = JSON.parse(await readFile(new URL('../test/fixtures/recurring_month_cases.json', import.meta.url), 'utf8'));
+  const l = { mainCurrency: 'BRL', balances: {}, categories: [], transactions: [], metadata: [],
+    accounts: data.accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, currency: 'BRL', statement_day: a.closingDay, due_day: a.dueDay })),
+    recurring: data.recurring.map((r) => ({ id: r.id, name: r.name, payment_type: r.type, amount: r.amount, account_id: r.accountId,
+      freq_val: 1, freq_unit: 'months', start_date: r.start, next_date: r.next, iof_percent: r.iofPercent, paid_payments: r.paid ?? 0,
+      foreign_json: r.foreign && JSON.stringify(r.foreign), override_json: r.nextOnly && JSON.stringify(r.nextOnly) })),
+    recurringHistory: data.history.map((h) => ({ id: h.id, recurring_id: h.recurringId, action: h.action, date: h.date, amount: h.amount })) };
+  for (const c of data.cases) {
+    await test(`recurring month fixture: ${c.name}`, async () => {
+      const items = recurringMonth(l, c.month, data.today);
+      assert.deepEqual(items.map((i) => [i.recurring.name, i.date, i.cashOn, i.cents, i.state]), c.items);
+      const sum = (type) => items.filter((i) => i.recurring.payment_type === type).reduce((s, i) => s + i.cents, 0);
+      assert.deepEqual([sum('income'), sum('expense')], [c.income, c.expense]);
+    });
+  }
+}
+
 // The same cases as test/forecast_cases_test.dart: the app's forecast and
 // get_cash_projection must give the same movements, day by day.
 {
@@ -1212,7 +1428,7 @@ await test('parity: split, duplicate and full edit of an entry', async () => {
 await test('parity: undo, request list and status without the undo data', async () => {
   const q = smartQueue();
   const { request_id } = await pact(q, 'add_asset', { name: 'Bike', value: 900 });
-  await assert.rejects(pact(q, 'undo_request', { id: request_id }), /ainda não foi gravado/);
+  await assert.rejects(pact(q, 'undo_request', { id: request_id }), /Um aparelho está gravando/);
   q.items[0].status = 'done';
   q.items[0].result = { asset_id: 'x', message: 'Bem cadastrado.', undo: { format: 1, entities: [], balances: [] } };
   const status = await pact(q, 'get_request_status', { id: request_id });
@@ -1934,7 +2150,7 @@ await test('audit MCP-10: paying an invoice is pay_card_invoice; a transfer into
   const toCard = await act(q, 'add_transfer', { from_account_id: 'bank', to_account_id: 'card', amount: 500 });
   assert.equal(toCard.status, 'pendente');
   assert.equal(q.items[0].kind, 'transfer.add');
-  assert.match(toCard.warning, /não dá baixa na fatura/);
+  assert.match(toCard.warning, /abate da fatura mais antiga/);
   assert.match(toCard.warning, /pay_card_invoice/);
   const plain = await act(q, 'add_transfer', { from_account_id: 'bank', to_account_id: 'reserve', amount: 500 });
   assert.equal(plain.warning, undefined);

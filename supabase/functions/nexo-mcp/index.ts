@@ -3,6 +3,7 @@
 // session). The service role key is provided by the platform at runtime and
 // never leaves the function; queries are always scoped to the connector owner.
 import type { Ledger, Row } from "./finance.ts";
+import { applyYields } from "./fixed_income.ts";
 import { type Connector, createHandler } from "./mcp.ts";
 import { parseServiceAccount, wake } from "./push.ts";
 import { minBuildFor } from "./queue.ts";
@@ -83,7 +84,7 @@ const handler = createHandler({
       devices?: Row[];
     };
     const of = (kind: string) => data.entities.filter((e) => e.kind === kind && e.value).map((e) => e.value);
-    return {
+    const ledger: Ledger = {
       mainCurrency: Deno.env.get("NEXO_MAIN_CURRENCY") ?? "BRL",
       accounts: of("accounts"),
       balances: Object.fromEntries(data.balances.map((b) => [b.account_id, Number(b.micros)])),
@@ -108,6 +109,8 @@ const handler = createHandler({
       sharedSettings: of("shared_settings"),
       devices: data.devices ?? [],
     };
+    await applyYields(ledger, this.today());
+    return ledger;
   },
   async audit(c, tool, ok) {
     try {
@@ -153,6 +156,7 @@ const handler = createHandler({
       bankAccounts: async () => await rpc("nexo_mcp_bank_accounts", { p_connector_id: c.id }) as Record<string, unknown>[],
       linkBankAccount: async (accountId, nexoAccountId) =>
         await rpc("nexo_mcp_link_bank_account", { p_connector_id: c.id, p_account_id: accountId, p_nexo_account_id: nexoAccountId }) as number,
+      cancel: async (id) => await rpc("nexo_mcp_cancel", { p_connector_id: c.id, p_id: id }) as { cancelled: boolean; status?: string },
       request: async (id) => await rpc("nexo_mcp_command", { p_connector_id: c.id, p_id: id }) as never,
       suggestions: async (limit) =>
         await rpc("nexo_mcp_suggestions", { p_connector_id: c.id, p_limit: limit }) as Record<string, unknown>[],

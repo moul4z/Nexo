@@ -1072,6 +1072,25 @@ try {
   // ── 1.19, SEC-01 (minimal) and SEC-12 ──
   const before = await connectorOf(A, audit.realId, 'Claude de antes');
   await db.exec(await readFile(new URL('../supabase/migrations/202611200002_connector_limits.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612160001_cancel_request.sql', import.meta.url), 'utf8'));
+  await test('a waiting request is cancelled by its own dataset only; a claimed one is left alone', async () => {
+    const real = await connectorOf(A, audit.realId, 'Claude cancela'), synthetic = await connectorOf(A, ds2, 'Claude de teste');
+    const ask = (key) => service('nexo_mcp_enqueue_v3', [real.id, 'transaction.add', JSON.stringify({ amount_cents: 321 }), key, null]);
+    const statusOf = async (id) => (await db.query('select status, result from nexo_mcp_private.commands where id = $1', [id])).rows[0];
+    const one = await ask('cancel-1');
+    assert.deepEqual(await service('nexo_mcp_cancel', [synthetic.id, one.id]), { cancelled: false, status: null }, 'another dataset');
+    assert.equal((await statusOf(one.id)).status, 'pending');
+    for (const role of ['anon', 'authenticated']) {
+      await denies(() => user(A, tx => rpc(tx, 'nexo_mcp_cancel', [real.id, one.id]), role), '42501');
+    }
+    assert.deepEqual(await service('nexo_mcp_cancel', [real.id, one.id]), { cancelled: true });
+    const gone = await statusOf(one.id);
+    assert.deepEqual([gone.status, gone.result.reason], ['rejected', 'cancelled']);
+    const two = await ask('cancel-2');
+    await db.query("update nexo_mcp_private.commands set status = 'applying', claimed_at = now() where id = $1", [two.id]);
+    assert.deepEqual(await service('nexo_mcp_cancel', [real.id, two.id]), { cancelled: false, status: 'applying' });
+    await db.query('delete from nexo_mcp_private.commands where id = any($1::uuid[])', [[one.id, two.id]]);
+  });
   await test('SEC-01: an address lasts 90 days, is renewed in the app and is limited per minute; SEC-12: a request is read only from its dataset', async () => {
     const day = 86400000;
     const valid = async (id) => (await db.query('select expires_at from nexo_mcp_private.connectors where id = $1', [id])).rows[0].expires_at;

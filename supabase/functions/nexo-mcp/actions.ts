@@ -2,6 +2,8 @@
 // a request that one of the person's devices applies with the app's own
 // rules (balances, cards, transfers). The answer says "pendente" until the
 // app confirms; get_request_status tells the outcome.
+import { transferToCardWarning } from "./invoices.ts";
+import { callTaskAction, taskActions } from "./task_actions.ts";
 import {
   analyze, cents, day, isCalendarDay, isNeutral, type Ledger, meta, metadataIndex, money, num, type Row, text,
 } from "./finance.ts";
@@ -24,6 +26,8 @@ export interface ActionDeps {
   /// few minutes later) returns the first request: `deduplicated` is true.
   enqueue(kind: string, args: Record<string, unknown>, key?: string): Promise<{ id: string; status: string; deduplicated?: boolean }>;
   request(id: string): Promise<Request | null>;
+  /// Takes back a request no device has started (absent on older servers).
+  cancel?(id: string): Promise<{ cancelled: boolean; status?: string }>;
   /// The connector's latest requests (absent on older servers).
   recent?(limit: number): Promise<Record<string, unknown>[]>;
   bankAccounts?(): Promise<Record<string, unknown>[]>;
@@ -211,7 +215,7 @@ const baseActions: (ToolDefinition & { destructive?: boolean })[] = [
     title: "Transferir entre contas",
     description:
       "Move dinheiro entre duas contas da pessoa (não é gasto nem receita). Para pagar fatura de cartão use pay_card_invoice: " +
-      "uma transferência para o cartão muda o saldo dele, mas não dá baixa na fatura.",
+      "ele confere o valor que falta e liga a sugestão do banco.",
     inputSchema: {
       type: "object",
       properties: {
@@ -435,12 +439,6 @@ const pending = (id: string, what: string) => ({
   message: `Pedido enviado ao Nexo (${what}). O celular ou o PC grava sozinho, mesmo com o app fechado (em segundos com o aviso do servidor, ou na checagem de 15 em 15 min); confira com get_request_status.`,
 });
 
-/// A transfer into a card changes its balance and nothing else: the invoice
-/// stays open (only pay_card_invoice records the payment of an invoice).
-export const transferToCardWarning =
-  "O destino é um cartão de crédito: a transferência muda o saldo do cartão, mas não dá baixa na fatura, que continua em aberto " +
-  "(e a projeção de caixa volta a descontá-la). Se era o pagamento da fatura, desfaça este pedido com undo_request e use pay_card_invoice.";
-
 const statusText: Record<string, string> = {
   pending: "pendente: na fila, aguardando um aparelho gravar",
   applying: "em andamento no app",
@@ -448,8 +446,32 @@ const statusText: Record<string, string> = {
   rejected: "recusado pelo Nexo",
 };
 
+/// Several changes under one "sim" of the person.
+const batchAction: ToolDefinition & { destructive?: boolean } = {
+  name: "run_batch", title: "Vários pedidos de uma vez",
+  description:
+    "Envia de 1 a 30 mudanças numa chamada, na ordem: cada passo é uma ferramenta de escrita deste conector com os argumentos dela " +
+    "(lançar, corrigir, apagar, confirmar sugestão, pagar fatura, mexer em recorrente, ajustar saldo…). Todos são conferidos antes: " +
+    "se um estiver errado, nada é enviado. Rode antes com dry_run, mostre a lista e peça um único sim. Um passo não pode usar o que " +
+    "outro passo do mesmo lote cria.",
+  destructive: true,
+  inputSchema: {
+    type: "object", additionalProperties: false, required: ["steps"],
+    properties: {
+      steps: {
+        type: "array", minItems: 1, maxItems: 30,
+        items: {
+          type: "object", additionalProperties: false, required: ["tool", "args"],
+          properties: { tool: { type: "string", description: "Nome da ferramenta, ex.: add_transaction" }, args: { type: "object" } },
+        },
+      },
+      dry_run: { type: "boolean", description: "Só confere e mostra; não envia" },
+    },
+  },
+};
+
 export const actions: (ToolDefinition & { destructive?: boolean })[] = [
-  ...baseActions, ...moreActions, ...allActions, ...parityActions,
+  ...baseActions, ...moreActions, ...allActions, ...parityActions, ...taskActions, batchAction,
 ];
 
 /// Ids the app gives to what a request creates, so a later request can use
@@ -541,6 +563,7 @@ export async function callAction(name: string, rawArgs: unknown, ledger: Ledger,
     throw new ToolInputError("idempotency_key deve ter de 1 a 120 caracteres.");
   }
   if (name === "add_transactions") return await addMany(args, ledger, today, rawDeps, key as string | undefined);
+  if (name === "run_batch") return await runBatch(args, ledger, today, rawDeps, key as string | undefined);
   const seen: { kind?: string; id?: string; deduplicated?: boolean } = {};
   const deps = guarded(rawDeps, key as string | undefined, seen);
   const l = await withPending(ledger, args, rawDeps);
@@ -634,6 +657,82 @@ async function addMany(args: Args, ledger: Ledger, today: string, deps: ActionDe
   return {
     status: "pendente", requests,
     message: `${items.length} pedidos enviados ao Nexo, gravados na ordem. Confira com get_request_status ou list_requests.`,
+  };
+}
+
+/// Reads, batches of their own and previews stay out of run_batch.
+const notInBatch = new Set(["run_batch", "add_transactions", "undo_request", "refresh_bank_data"]);
+
+/// run_batch: every step is checked with the same code that would send it,
+/// with a queue that records nothing. Only then each one is sent, with a
+/// key from the content, so resending the same batch never duplicates.
+async function runBatch(args: Args, ledger: Ledger, today: string, deps: ActionDeps, key?: string) {
+  only(args, ["steps", "dry_run"]);
+  const steps = args.steps;
+  if (!Array.isArray(steps) || steps.length < 1 || steps.length > 30) throw new ToolInputError("steps: de 1 a 30 passos.");
+  if (args.dry_run !== undefined && typeof args.dry_run !== "boolean") throw new ToolInputError("dry_run deve ser verdadeiro ou falso.");
+  const checked: Record<string, unknown>[] = [];
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i] as Args;
+    if (!step || typeof step !== "object" || Array.isArray(step)) throw new ToolInputError(`Passo ${i + 1}: formato inválido.`);
+    only(step, ["tool", "args"]);
+    const tool = String(step.tool);
+    const given = (step.args ?? {}) as Args;
+    if (typeof given !== "object" || Array.isArray(given)) throw new ToolInputError(`Passo ${i + 1}: args deve ser um objeto.`);
+    if (!actions.some((t) => t.name === tool)) throw new ToolInputError(`Passo ${i + 1}: ferramenta desconhecida (${tool}).`);
+    if (notInBatch.has(tool)) throw new ToolInputError(`Passo ${i + 1}: ${tool} não entra em lote; chame sozinha.`);
+    if (given.dry_run !== undefined || given.idempotency_key !== undefined) {
+      throw new ToolInputError(`Passo ${i + 1}: dry_run e idempotency_key são do lote, não do passo.`);
+    }
+    let queued = 0;
+    // Nothing leaves here: the queue and every other change are stand-ins.
+    const dry: ActionDeps = {
+      ...deps,
+      enqueue: async () => {
+        queued++;
+        return { id: "00000000-0000-4000-8000-000000000000", status: "pending" };
+      },
+      ignoreSuggestions: async (ids) => {
+        queued++;
+        return ids?.length ?? 0;
+      },
+      linkBankAccount: async () => {
+        queued++;
+        return 1;
+      },
+    };
+    let r: Record<string, unknown>;
+    try {
+      r = await callAction(tool, given, ledger, today, dry);
+    } catch (error) {
+      throw new ToolInputError(`Passo ${i + 1} (${tool}): ${error instanceof Error ? error.message : "inválido"} Nada foi enviado.`);
+    }
+    if (!queued) {
+      throw new ToolInputError(`Passo ${i + 1} (${tool}): não gera mudança (${text(r.status) || text(r.message) || "só leitura"}). Nada foi enviado.`);
+    }
+    checked.push({ step: i + 1, tool, args: given, warning: r.warning, possible_duplicates: r.possible_duplicates });
+  }
+  if (args.dry_run === true) {
+    return { dry_run: true, steps: checked, note: "Prévia: nada foi enviado. Mostre a lista, peça um sim e chame de novo sem dry_run." };
+  }
+  const base = key ?? `lote-${await digest(JSON.stringify(steps))}`;
+  const requests: Record<string, unknown>[] = [];
+  for (let i = 0; i < steps.length; i++) {
+    const { tool, args: given } = steps[i] as { tool: string; args: Args };
+    try {
+      const r = await callAction(tool, { ...given, idempotency_key: `${base}#${i + 1}` }, ledger, today, deps);
+      requests.push({ step: i + 1, tool, request_id: r.request_id, new_id: r.new_id, deduplicated: r.deduplicated, warning: r.warning });
+    } catch (error) {
+      // The ones before are already in the queue: say exactly where it stopped.
+      return {
+        status: "parcial", requests, stopped_at: i + 1, reason: error instanceof Error ? error.message : "erro",
+        message: `${i} de ${steps.length} passos enviados; o passo ${i + 1} não foi, nem os seguintes. Reenviar o mesmo lote não duplica os que já foram.`,
+      };
+    }
+  }
+  return {
+    status: "pendente", requests,
+    message: `${requests.length} pedidos enviados ao Nexo, gravados na ordem. Confira com list_requests.`,
   };
 }
 
@@ -940,7 +1039,10 @@ async function dispatchAction(name: string, args: Args, l: Ledger, today: string
     default: {
       const more = await callMoreAction(name, args, l, today, deps.enqueue) ??
         await callAllAction(name, args, l, today, deps.enqueue) ??
-        await callParityAction(name, args, l, today, deps);
+        await callParityAction(name, args, l, today, deps) ??
+        await callTaskAction(name, args, l, today, deps,
+          (a) => callParityAction("reconcile_account", a, l, today, deps) as Promise<Record<string, unknown>>,
+          () => bankFreshness(deps, today));
       if (more) return more;
       throw new ToolInputError("Ferramenta desconhecida.");
     }

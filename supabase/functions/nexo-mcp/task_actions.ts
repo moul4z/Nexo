@@ -1,0 +1,361 @@
+// Tools by task, not by table: the whole picture in one call, the check of
+// what the person typed against the bank, and the comparison of ways to pay
+// for something big. All of them only read.
+import { cents, day, isNeutral, type Ledger, meta, metadataIndex, money, num, text } from "./finance.ts";
+import { balanceCents, ToolInputError, type ToolDefinition } from "./tools.ts";
+import { addMonths, cardInvoices, cycleFor, planned } from "./invoices.ts";
+import { dailyAverage, projection, walk } from "./cash.ts";
+import { recurringMonth } from "./recurring.ts";
+import type { ActionDeps } from "./actions.ts";
+
+type Args = Record<string, unknown>;
+const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
+  type: "object", properties, required, additionalProperties: false,
+});
+const positive = { type: "number", exclusiveMinimum: 0, maximum: 1000000000 };
+const zeroUp = { type: "number", minimum: 0, maximum: 1000000000 };
+
+/// Which card to use: the limit left, when a purchase made today is paid, and
+/// the day from which it goes to the next invoice.
+function cardDays(l: Ledger, id: string, today: string) {
+  const card = l.accounts.find((a) => a.id === id)!;
+  const limit = cents(num(card.credit_limit));
+  const dayOf = (v: unknown) => typeof v === "number" ? v : null;
+  const cycle = cycleFor(today, dayOf(card.statement_day), dayOf(card.due_day));
+  return {
+    limit: limit > 0 ? money(limit) : undefined,
+    limit_left: limit > 0 ? money(limit + Math.min(0, balanceCents(l, id))) : undefined,
+    ...(dayOf(card.statement_day) === null ? {} : {
+      bought_today_is_paid_on: cycle.due ?? undefined, next_invoice_from: cycle.end,
+    }),
+  };
+}
+
+export const readOnlyTask = new Set(["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue"]);
+
+export const taskActions: (ToolDefinition & { destructive?: boolean })[] = [
+  {
+    name: "get_overview", title: "Panorama",
+    description:
+      "Tudo o que importa agora, numa chamada: saldo de cada conta, quanto falta pagar em cada cartão, o mês das recorrentes " +
+      "(entra, sai, sobra), o que vence nos próximos 7 dias, o menor saldo previsto nos próximos 30 dias, objetivos, data dos " +
+      "dados do banco e pedidos na fila. Em cada cartão, limit_left, quando vence uma compra feita hoje e a partir de que dia ela cai na " +
+      "próxima fatura: serve para escolher o cartão. Use no começo da conversa, no lugar de várias leituras.",
+    inputSchema: obj({}),
+  },
+  {
+    name: "check_balances", title: "Conferir com o banco",
+    description:
+      "A pessoa diz o saldo que vê no banco (e quanto falta pagar no cartão) e esta ferramenta diz o que não bate e por quê: " +
+      "movimentos do banco sem lançamento, lançamentos que o banco não tem e o que sobra sem explicação, cada um com o que fazer. " +
+      "Não grava nada: mostre a lista, peça um único sim e envie tudo com run_batch.",
+    inputSchema: obj({
+      accounts: {
+        type: "array", minItems: 1, maxItems: 10,
+        items: obj({
+          account_id: { type: "string" },
+          balance: { type: "number", minimum: -1000000000, maximum: 1000000000, description: "Saldo que a pessoa vê no banco. No cartão, o que falta pagar, positivo" },
+        }, ["account_id", "balance"]),
+      },
+      from: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Início do período conferido. Padrão: 30 dias atrás" },
+    }, ["accounts"]),
+  },
+  {
+    name: "get_yearly_revenue", title: "Faturamento do ano (MEI)",
+    description:
+      "Quanto já entrou no ano e quanto ainda deve entrar pelas receitas recorrentes, comparado com o teto do MEI (R$ 81.000 por ano, " +
+      "proporcional aos meses no ano da abertura). Informe as categorias ou contas que recebem o trabalho da empresa: sem elas, soma " +
+      "todas as receitas. Conta o valor lançado no Nexo, que já vem sem as taxas; para a declaração vale o valor bruto das notas. Só leitura.",
+    inputSchema: obj({
+      year: { type: "integer", minimum: 2000, maximum: 2100, description: "Padrão: o ano atual" },
+      category_ids: { type: "array", maxItems: 30, items: { type: "string" } },
+      account_ids: { type: "array", maxItems: 30, items: { type: "string" } },
+      opened_on: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Abertura do MEI, se foi neste ano" },
+      ceiling: { ...positive, description: "Outro teto anual, se a lei mudar" },
+    }),
+  },
+  {
+    name: "compare_purchase", title: "Comparar formas de comprar",
+    description:
+      "Compara formas de pagar algo grande (moto, carro, eletrônico): à vista, parcelado, financiado (Price ou SAC) e consórcio. " +
+      "Para cada uma: parcela, total pago, custo acima do preço, peso na renda e quanto sobra por mês pelas recorrentes. " +
+      "running_costs soma o custo de ter o bem (seguro, combustível, IPVA, manutenção). Juros e taxas são os informados pela " +
+      "pessoa ou pela proposta: nunca invente. Não grava nada e não é recomendação de crédito.",
+    inputSchema: obj({
+      price: { ...positive, description: "Preço à vista em reais" },
+      options: {
+        type: "array", minItems: 1, maxItems: 8,
+        items: obj({
+          kind: { type: "string", enum: ["cash", "installments", "financing", "consorcio"] },
+          label: { type: "string", maxLength: 60 },
+          down_payment: { ...zeroUp, description: "Entrada (ou lance)" },
+          months: { type: "integer", minimum: 1, maximum: 480 },
+          monthly_rate: { type: "number", minimum: 0, maximum: 30, description: "financing: juros ao mês em % (use o CET, se houver)" },
+          system: { type: "string", enum: ["price", "sac"], description: "financing: padrão price" },
+          total: { ...positive, description: "installments: total com juros, se for diferente do preço" },
+          admin_fee_percent: { type: "number", minimum: 0, maximum: 100, description: "consorcio: taxa de administração total em % (some fundo de reserva e seguro)" },
+        }, ["kind"]),
+      },
+      running_costs: obj({
+        monthly: { ...zeroUp, description: "Custos por mês (combustível, seguro mensal, estacionamento)" },
+        yearly: { ...zeroUp, description: "Custos por ano (IPVA, licenciamento, revisão, seguro anual)" },
+      }),
+    }, ["price", "options"]),
+  },
+];
+
+const only = (args: Args, allowed: string[]) => {
+  for (const k of Object.keys(args)) if (!allowed.includes(k)) throw new ToolInputError(`Argumento desconhecido: ${k}.`);
+};
+const number = (v: unknown, name: string, min: number, max: number): number => {
+  if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max) {
+    throw new ToolInputError(`${name} deve ser um número entre ${min} e ${max}.`);
+  }
+  return v;
+};
+const shift = (d: string, days: number) => new Date(Date.parse(`${d}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+
+/// Equal installments of [value] at [rate] a month, in cents.
+export function priceInstallment(value: number, rate: number, months: number): number {
+  return Math.round(rate === 0 ? value / months : (value * rate) / (1 - (1 + rate) ** -months));
+}
+
+/// First, last and total of a financing, in cents.
+export function financing(value: number, rate: number, months: number, system: string) {
+  if (system === "sac") {
+    const part = value / months;
+    return {
+      first: Math.round(part + value * rate), last: Math.round(part * (1 + rate)),
+      total: Math.round(value + (rate * value * (months + 1)) / 2),
+    };
+  }
+  const each = priceInstallment(value, rate, months);
+  return { first: each, last: each, total: each * months };
+}
+
+/// What the recurring entries leave in a full month, and the day-to-day
+/// spending of the last 28 days.
+function monthly(l: Ledger, today: string) {
+  const month = addMonths(`${today.slice(0, 7)}-01`, 1, 1).slice(0, 7);
+  let income = 0, expense = 0;
+  for (const i of recurringMonth(l, month, today)) {
+    if ((text(i.account?.currency) || l.mainCurrency) !== l.mainCurrency) continue;
+    if (i.recurring.payment_type === "income") income += i.cents;
+    else expense += i.cents;
+  }
+  const d = dailyAverage(l, today);
+  const spending = Math.round((d.cash + [...d.cards.values()].reduce((s, v) => s + v, 0)) * 30);
+  return { month, income, expense, spending, left: income - expense - spending };
+}
+
+export async function callTaskAction(name: string, args: Args, l: Ledger, today: string, deps: ActionDeps,
+  reconcile: (args: Args) => Promise<Record<string, unknown>>,
+  freshness: () => Promise<unknown>): Promise<Record<string, unknown> | null> {
+  switch (name) {
+    case "get_overview": {
+      only(args, []);
+      const until = shift(today, 30), week = shift(today, 7);
+      const p = projection(l, today, until, null);
+      const path = walk(p.start, p.items, today, until, 0);
+      const m = recurringMonth(l, today.slice(0, 7), today)
+        .filter((i) => (text(i.account?.currency) || l.mainCurrency) === l.mainCurrency);
+      const sum = (f: (i: typeof m[number]) => boolean) => m.filter(f).reduce((s, i) => s + i.cents, 0);
+      const income = (i: typeof m[number]) => i.recurring.payment_type === "income";
+      const q = deps.queue ? await deps.queue() : null;
+      return {
+        today,
+        accounts: l.accounts.filter((a) => a.type !== "credit").map((a) => ({
+          id: text(a.id), name: text(a.name), balance: money(balanceCents(l, text(a.id))),
+          currency: text(a.currency) === l.mainCurrency ? undefined : text(a.currency),
+          outside_total: a.exclude_from_total === 1 || undefined,
+        })),
+        available: money(p.start),
+        cards: cardInvoices(l, today).cards.map((c) => ({
+          id: c.card_id, name: c.card, owed_now: c.owed_now, credit: c.credit, limit_used_percent: c.limit_used_percent,
+          to_pay: c.invoices.filter((i) => i.remaining > 0)
+            .map((i) => ({ closing_date: i.closing_date, due_date: i.due_date, amount: i.remaining, status: i.status })),
+          ...cardDays(l, c.card_id, today),
+        })),
+        recurring_this_month: {
+          income: money(sum(income)), expense: money(sum((i) => !income(i))),
+          left: money(sum(income) - sum((i) => !income(i))),
+          still_to_pay: money(sum((i) => !income(i) && i.state !== "paid")),
+          still_to_receive: money(sum((i) => income(i) && i.state !== "paid")),
+          late: m.filter((i) => i.state === "late").map((i) => ({ id: text(i.recurring.id), name: text(i.recurring.name), date: i.date })),
+        },
+        next_7_days: path.timeline.filter((t) => String(t.date) <= week),
+        next_30_days: { ending_cash: money(path.end), lowest_point: { balance: money(path.lowest), date: path.lowestDate } },
+        goals: (l.goals ?? []).filter((g) => g.is_completed !== 1).map((g) => ({
+          id: text(g.id), name: text(g.name), saved: money(cents(num(g.current_amount))), target: money(cents(num(g.target_amount))),
+        })),
+        bank_data: await freshness(),
+        queue: q ? { pending: q.pending, waiting_for_app_update: Number(q.waiting_for_update ?? 0) > 0 || undefined } : undefined,
+        note: "next_30_days usa recorrentes, pendentes e faturas, sem o gasto do dia a dia (get_cash_projection com daily_spending inclui). " +
+          "Recorrente prevista não é dinheiro em conta.",
+      };
+    }
+    case "get_yearly_revenue": {
+      only(args, ["year", "category_ids", "account_ids", "opened_on", "ceiling"]);
+      const year = args.year === undefined ? Number(today.slice(0, 4)) : args.year;
+      if (typeof year !== "number" || !Number.isInteger(year) || year < 2000 || year > 2100) throw new ToolInputError("year inválido.");
+      const pick = (key: string, known: { id?: unknown }[]): Set<string> | null => {
+        const v = args[key];
+        if (v === undefined) return null;
+        if (!Array.isArray(v) || !v.length || v.length > 30) throw new ToolInputError(`${key}: de 1 a 30 ids.`);
+        for (const id of v) if (!known.some((k) => k.id === id)) throw new ToolInputError(`${key}: ${String(id).slice(0, 60)} não existe.`);
+        return new Set(v as string[]);
+      };
+      const categories = pick("category_ids", l.categories), accounts = pick("account_ids", l.accounts);
+      const opened = args.opened_on as string | undefined;
+      if (opened !== undefined && (typeof opened !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(opened) || Number.isNaN(Date.parse(opened)))) {
+        throw new ToolInputError("opened_on deve ser AAAA-MM-DD.");
+      }
+      const yearly = args.ceiling === undefined ? 8100000 : cents(number(args.ceiling, "ceiling", 0.01, 1e9));
+      // In the opening year the ceiling follows the months, the first one included.
+      const months = opened?.startsWith(`${year}-`) ? 13 - Number(opened.slice(5, 7)) : 12;
+      const ceiling = Math.round(yearly * months / 12);
+      const wanted = (account: unknown, category: unknown) =>
+        (!categories || categories.has(text(category))) && (!accounts || accounts.has(text(account)));
+      const index = metadataIndex(l);
+      const byMonth = new Map<string, number>();
+      let received = 0;
+      for (const t of l.transactions) {
+        const date = day(text(t.date));
+        if (t.type !== "income" || !date.startsWith(`${year}-`) || date > today || !wanted(t.account_id, t.category_id)) continue;
+        const m = meta(index.get(text(t.id)));
+        if (isNeutral(t, m) || m.status === "pending") continue;
+        if (opened && date < opened) continue;
+        received += cents(num(t.amount));
+        byMonth.set(date.slice(0, 7), (byMonth.get(date.slice(0, 7)) ?? 0) + cents(num(t.amount)));
+      }
+      const expected = today > `${year}-12-31` ? 0 : l.recurring
+        .filter((r) => r.payment_type === "income" && wanted(r.account_id, r.category_id))
+        .reduce((sum, r) => sum + planned(r, `${year}-12-31`).filter((p) => p.date.startsWith(`${year}-`)).reduce((s, p) => s + p.cents, 0), 0);
+      const total = received + expected;
+      return {
+        year, received: money(received), expected_until_december: money(expected), projected: money(total),
+        ceiling: money(ceiling), months_counted: months, left: money(ceiling - received),
+        used_percent: Math.round(received / ceiling * 1000) / 10, projected_percent: Math.round(total / ceiling * 1000) / 10,
+        projected_over_ceiling: total > ceiling,
+        by_month: [...byMonth].sort(([a], [b]) => a < b ? -1 : 1).map(([month, v]) => ({ month, received: money(v) })),
+        counted: categories || accounts ? "só as categorias e contas informadas" : "todas as receitas: informe category_ids ou account_ids para contar só a empresa",
+        note: "Valor que entrou nas contas, sem as taxas. A declaração do MEI usa o valor bruto das notas.",
+      };
+    }
+    case "check_balances": {
+      only(args, ["accounts", "from"]);
+      const list = args.accounts;
+      if (!Array.isArray(list) || list.length < 1 || list.length > 10) throw new ToolInputError("accounts: de 1 a 10 contas.");
+      const seen = new Set<string>();
+      const accounts = [];
+      for (const raw of list as Args[]) {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new ToolInputError("Cada conta é um objeto com account_id e balance.");
+        only(raw, ["account_id", "balance"]);
+        const a = l.accounts.find((x) => x.id === raw.account_id);
+        if (!a) throw new ToolInputError("Conta não encontrada. Use get_accounts.");
+        const id = text(a.id);
+        if (seen.has(id)) throw new ToolInputError(`${text(a.name)} veio duas vezes.`);
+        seen.add(id);
+        const card = a.type === "credit";
+        const stated = cents(number(raw.balance, "balance", -1e9, 1e9)) * (card ? -1 : 1);
+        const nexo = balanceCents(l, id);
+        const difference = stated - nexo;
+        const shown = (v: number) => money(card ? -v : v);
+        if (difference === 0) {
+          accounts.push({ account_id: id, account: text(a.name), stated: shown(stated), nexo: shown(nexo), difference: 0, ok: true });
+          continue;
+        }
+        const r = await reconcile({ account_id: id, ...(args.from === undefined ? {} : { from: args.from }) });
+        const explained = typeof r.explained_by_period === "number" ? cents(r.explained_by_period) : null;
+        const left = explained === null ? difference : difference - explained;
+        accounts.push({
+          account_id: id, account: text(a.name), stated: shown(stated), nexo: shown(nexo),
+          difference: money(difference), ok: false,
+          in_bank_not_in_nexo: r.in_bank_not_in_nexo, in_nexo_not_in_bank: r.in_nexo_not_in_bank, maybe_recorded: r.maybe_recorded,
+          ignored_bank_movements: r.ignored_bank_movements, banks: r.banks,
+          explained: explained === null ? undefined : money(explained), unexplained: money(left),
+          reading: left === 0
+            ? "A lista explica toda a diferença: lance ou ligue o que falta e confira o que só o Nexo tem."
+            : "Sobra uma parte que a lista não explica. Pergunte à pessoa se lembra de algo (dinheiro enviado para outra conta, compra " +
+              "ainda não enviada pelo banco) antes de propor adjust_account_balance com o saldo informado.",
+        });
+      }
+      return {
+        accounts, all_ok: accounts.every((a) => a.ok),
+        note: "difference positivo: o banco tem mais que o Nexo (no cartão, deve menos). Nada foi gravado: mostre a lista, peça um sim e use run_batch.",
+      };
+    }
+    case "compare_purchase": {
+      only(args, ["price", "options", "running_costs"]);
+      const price = cents(number(args.price, "price", 0.01, 1e9));
+      const list = args.options;
+      if (!Array.isArray(list) || list.length < 1 || list.length > 8) throw new ToolInputError("options: de 1 a 8 formas de pagar.");
+      const costs = (args.running_costs ?? {}) as Args;
+      only(costs, ["monthly", "yearly"]);
+      const running = cents(costs.monthly === undefined ? 0 : number(costs.monthly, "monthly", 0, 1e9)) +
+        Math.round(cents(costs.yearly === undefined ? 0 : number(costs.yearly, "yearly", 0, 1e9)) / 12);
+      const now = monthly(l, today);
+      const cash = projection(l, today, today, null).start;
+      const options = (list as Args[]).map((o, i) => {
+        if (!o || typeof o !== "object" || Array.isArray(o)) throw new ToolInputError(`options[${i}] deve ser um objeto.`);
+        only(o, ["kind", "label", "down_payment", "months", "monthly_rate", "system", "total", "admin_fee_percent"]);
+        const kind = String(o.kind);
+        const allowed: Record<string, string[]> = {
+          cash: [], installments: ["months", "down_payment", "total"], financing: ["months", "down_payment", "monthly_rate", "system"],
+          consorcio: ["months", "down_payment", "admin_fee_percent"],
+        };
+        if (!allowed[kind]) throw new ToolInputError(`options[${i}].kind deve ser cash, installments, financing ou consorcio.`);
+        const extra = Object.keys(o).filter((k) => !["kind", "label", ...allowed[kind]].includes(k));
+        if (extra.length) throw new ToolInputError(`options[${i}]: ${extra.join(", ")} não vale para ${kind}.`);
+        const down = o.down_payment === undefined ? 0 : cents(number(o.down_payment, "down_payment", 0, 1e9));
+        if (down >= price && kind !== "cash") throw new ToolInputError(`options[${i}]: a entrada cobre o preço; use cash.`);
+        let first = 0, last = 0, total = price, months = 0;
+        if (kind !== "cash") {
+          months = number(o.months, `options[${i}].months`, 1, 480);
+          if (!Number.isInteger(months)) throw new ToolInputError(`options[${i}].months deve ser inteiro.`);
+          if (kind === "installments") {
+            total = o.total === undefined ? price : cents(number(o.total, "total", 0.01, 1e9));
+            if (total <= down) throw new ToolInputError(`options[${i}]: total deve ser maior que a entrada.`);
+            first = last = Math.round((total - down) / months);
+          } else if (kind === "financing") {
+            if (o.monthly_rate === undefined) throw new ToolInputError(`options[${i}]: informe monthly_rate, a taxa da proposta.`);
+            if (o.system !== undefined && o.system !== "price" && o.system !== "sac") throw new ToolInputError("system deve ser price ou sac.");
+            const f = financing(price - down, number(o.monthly_rate, "monthly_rate", 0, 30) / 100, months, String(o.system ?? "price"));
+            first = f.first;
+            last = f.last;
+            total = down + f.total;
+          } else {
+            if (o.admin_fee_percent === undefined) throw new ToolInputError(`options[${i}]: informe admin_fee_percent, a taxa total do contrato.`);
+            total = Math.round(price * (1 + number(o.admin_fee_percent, "admin_fee_percent", 0, 100) / 100));
+            first = last = Math.round((total - down) / months);
+          }
+        }
+        const upfront = kind === "cash" ? price : down;
+        const perMonth = first + running;
+        return {
+          label: text(o.label) || { cash: "À vista", installments: "Parcelado", financing: "Financiado", consorcio: "Consórcio" }[kind],
+          kind, upfront: money(upfront), months: months || undefined,
+          first_installment: first ? money(first) : undefined, last_installment: last !== first ? money(last) : undefined,
+          total_paid: money(total), cost_over_price: money(total - price),
+          cash_left_after_upfront: money(cash - upfront),
+          per_month_with_running_costs: money(perMonth),
+          percent_of_income: now.income > 0 ? Math.round((perMonth / now.income) * 100) : undefined,
+          left_per_month: money(now.left - perMonth),
+          fits: now.left - perMonth >= 0 && cash - upfront >= 0,
+          warning: kind === "consorcio" ? "No consórcio o bem só vem com sorteio ou lance, e a parcela é corrigida pelo preço do bem." : undefined,
+        };
+      });
+      return {
+        price: money(price), running_costs_per_month: money(running), options,
+        base: {
+          month: now.month, income: money(now.income), fixed_expenses: money(now.expense), day_to_day: money(now.spending),
+          left: money(now.left), cash_today: money(cash),
+        },
+        note: "left_per_month = recorrentes do próximo mês (entra − sai) − gasto do dia a dia (média de 28 dias) − parcela − custo de ter o bem. " +
+          "É estimativa: confira o CET na proposta. Para ver o efeito dia a dia no caixa use simulate_cash.",
+      };
+    }
+    default:
+      return null;
+  }
+}

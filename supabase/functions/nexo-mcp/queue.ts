@@ -15,8 +15,15 @@ export const RECONCILE_BUILD = 60;
 /// requests and leaves them for another device.
 export const RECURRING_BANK_BUILD = 61;
 
+/// First build where a card payment covers the oldest invoice and may name
+/// the closing date (1.20.0+62). An older app would pay the last closed one.
+export const CARD_BUILD = 62;
+
 /// The minimum app build a request needs, or null when any version can.
 export function minBuildFor(kind: string, args: Record<string, unknown>): number | null {
+  if ("yield" in args || (kind === "investment.operation" && args.brl_cents === undefined && args.quantity_micros === undefined)) return CARD_BUILD;
+  if ((kind === "recurring.add" || kind === "recurring.edit") && ("foreign" in args || "next_only" in args)) return CARD_BUILD;
+  if (kind === "invoice.pay" && "closing_date" in args) return CARD_BUILD;
   if (kind === "suggestion.recurring" || kind === "recurring.link") return RECURRING_BANK_BUILD;
   // An older app would save the recurring without its IOF.
   if ((kind === "recurring.add" || kind === "recurring.edit") && "iof_percent" in args) return RECURRING_BANK_BUILD;

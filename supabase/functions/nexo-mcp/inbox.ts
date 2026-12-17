@@ -2,7 +2,7 @@
 // the mirror of lib/services/reconciliation.dart) over the bank movements
 // still pending and the synced ledger. Read-only: what the app settles by
 // itself is only described here, the app does it.
-import { cents, day, type Ledger, meta, metadataIndex, money, num, type Row, text } from "./finance.ts";
+import { cents, day, type Ledger, meta, metadataIndex, money, nextOnly, num, type Row, text } from "./finance.ts";
 import {
   direction, type Entry, type Match, type Movement, openReceivables, paymentLegs, reconcile, type RecurringDue,
   resolutionLabel, type Rule,
@@ -71,7 +71,7 @@ export function recurringDue(l: Ledger): RecurringDue[] {
       !(text(r.recurring_type) === "installment" && skipped.has(text(r.id))))
     .map((r) => ({
       id: text(r.id), name: text(r.name), accountId: text(r.account_id),
-      type: text(r.payment_type) || "expense", cents: cents(num(r.amount)), day: day(text(r.next_date)),
+      type: text(r.payment_type) || "expense", cents: nextOnly(r)?.cents ?? cents(num(r.amount)), day: nextOnly(r)?.date ?? day(text(r.next_date)),
     }));
 }
 
