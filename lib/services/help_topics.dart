@@ -42,6 +42,8 @@ const helpTopics = [
       'Por que a comparação com o mês anterior diz "sem base"?',
       'Quando o período anterior tem menos de três lançamentos (por exemplo, no primeiro mês de uso), uma porcentagem não diria nada. A comparação volta quando houver base, e deixa os gastos pontuais de fora.'),
   // ── Banco e Open Finance ────────────────────────────────────────────
+  HelpTopic('Hoje e orçamento', 'Quais avisos o Nexo manda?',
+      'Vencimentos (contas, faturas, recorrentes, empréstimos e renda fixa), fechamento do cartão, receitas previstas e não confirmadas, falta de dinheiro prevista, cobrança que não cabe no limite, orçamento a 80% e estourado, objetivo alcançado, o que chegou do banco e o que o Claude fez com o app fechado. Em Configurações → Notificações você vê os próximos, escolhe o que quer receber e se o aviso mostra nomes e valores. Quem avisa é o celular; no PC a tela mostra a lista.'),
   HelpTopic(
       'Banco (Open Finance)',
       'O que chega do banco e o que o Nexo faz com isso?',

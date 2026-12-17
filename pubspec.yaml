@@ -1,7 +1,7 @@
 name: nexo
 description: Nexo — controle financeiro pessoal brasileiro com dados locais.
 publish_to: 'none'
-version: 1.20.0+62
+version: 1.20.1+63
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

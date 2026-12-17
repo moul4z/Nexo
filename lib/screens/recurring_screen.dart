@@ -1626,11 +1626,11 @@ class _RecurringEditorState extends State<_RecurringEditor> {
                   const SizedBox(height: 14),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Lembrete no vencimento'),
+                    title: const Text('Lembrete em horário próprio'),
                     subtitle: Text(
                       _reminder
                           ? 'Avisar às ${_reminderTime.format(context)}'
-                          : 'Receba uma notificação quando chegar a data.',
+                          : 'Sem horário próprio, o aviso sai às 9h, na véspera e no dia.',
                     ),
                     value: _reminder,
                     onChanged: _toggleReminder,

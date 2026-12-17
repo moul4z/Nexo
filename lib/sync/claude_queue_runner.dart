@@ -17,6 +17,7 @@ import '../services/bank_notices.dart';
 import '../services/notification_inbox.dart';
 import '../services/platform_capabilities.dart';
 import '../services/pluggy_inbox.dart';
+import '../services/financial_reminders.dart';
 import '../services/reconciliation.dart';
 import 'assistant_commands.dart';
 import 'claude_queue.dart';
@@ -106,7 +107,17 @@ Future<void> bankPass(AppProvider provider, {required bool headless}) async {
     // With the app closed nobody sees "Para revisar": what the app did by
     // itself, and in the morning what yesterday left, become notices.
     if (headless && state != null) {
-      await BankNotices.afterPass(state, started: started);
+      await BankNotices.afterPass(state,
+          started: started, style: await FinancialReminders.styleFor(provider));
+    }
+    if (headless && headlessLeft() > const Duration(seconds: 15)) {
+      try {
+        await BankNotices.connections(await PluggyInbox.instance!.remote
+            .items()
+            .timeout(const Duration(seconds: 10)));
+      } catch (e) {
+        Diagnostics.note('conexões', e);
+      }
     }
     // What the fixed income earned: the rates are fetched twice a day.
     if (!headless || headlessLeft() > const Duration(seconds: 25)) {
@@ -167,7 +178,7 @@ Future<QueueCheck> runQueueInApp(String source) async {
 
 /// The headless pass: no screen, no timers. Loads the ledger, syncs, applies
 /// what the assistant asked, sends the result and, when something was
-/// recorded, says so in a notification without amounts.
+/// recorded, says so in a notification.
 Future<QueueCheck> runHeadlessQueue(String source) async {
   // Counted from here: loading the ledger is part of the worker's time.
   final started = DateTime.now();
@@ -203,8 +214,11 @@ Future<QueueCheck> runHeadlessQueue(String source) async {
   }
   final applied = assistant.handled;
   if (applied > 0 && await ClaudeQueue.notifies()) {
-    await _tell(applied);
+    await _tell(
+        applied, assistant.notes, await FinancialReminders.styleFor(provider));
   }
+  // What arrived from the other device or from Claude changes what is due.
+  await FinancialReminders.instance.refresh(provider);
   final ok = sync.status == LedgerSyncStatus.idle ||
       sync.status == LedgerSyncStatus.progressed;
   final check = QueueCheck(
@@ -218,24 +232,31 @@ Future<QueueCheck> runHeadlessQueue(String source) async {
   return check;
 }
 
-Future<void> _tell(int applied) async {
+Future<void> _tell(
+    int applied, List<AssistantNote> notes, ReminderStyle style) async {
   try {
     final plugin = FlutterLocalNotificationsPlugin();
     await plugin.initialize(const InitializationSettings(
         android: AndroidInitializationSettings('ic_notification')));
+    final lines = [for (final n in notes) n.describe(style)];
+    final body = lines.isEmpty
+        ? 'Toque para conferir ou desfazer.'
+        : '${noticeLines(lines)}\nToque para conferir ou desfazer.';
     await plugin.show(
         7318,
-        'Feito pelo Claude',
         applied == 1
-            ? '1 pedido gravado com o app fechado. Toque para conferir.'
-            : '$applied pedidos gravados com o app fechado. Toque para conferir.',
-        const NotificationDetails(
+            ? 'O Claude fez 1 pedido no Nexo'
+            : 'O Claude fez $applied pedidos no Nexo',
+        body,
+        NotificationDetails(
             android: AndroidNotificationDetails(
-                'nexo_claude_done', 'Feito pelo Claude',
+                'nexo_claude_requests', 'Feito pelo Claude',
                 channelDescription:
-                    'Quando o Nexo grava um pedido do Claude com o app fechado. Sem valores.',
-                importance: Importance.low,
-                priority: Priority.low)));
+                    'Quando o Nexo grava um pedido do Claude com o app fechado',
+                styleInformation: BigTextStyleInformation(body),
+                visibility: NotificationVisibility.private,
+                importance: Importance.defaultImportance)),
+        payload: 'claude_history');
   } catch (e) {
     Diagnostics.note('queue', e);
   }

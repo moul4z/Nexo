@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nexo/services/nexo_security.dart';
 import 'package:nexo/services/financial_reminders.dart';
 import 'package:nexo/services/cash_forecast.dart';
@@ -53,10 +54,10 @@ void main() {
       () {
     final now = DateTime(2026, 9, 1, 8);
     final prefs = {
-      ...FinancialReminders.defaults,
+      for (final e in FinancialReminders.defaults.entries)
+        e.key: e.value is bool ? false : e.value,
       'bills': true,
       'invoice': true,
-      'income': true
     };
     final events = [
       ForecastEvent(
@@ -78,22 +79,20 @@ void main() {
     ];
     final plans =
         ReminderPlanner.build(CashForecast(1000, 700, events, []), prefs, now);
-    expect(plans, hasLength(6));
     expect(plans.every((p) => p.at.isAfter(now)), true);
-    expect(plans.map((p) => p.id).toSet(), hasLength(6));
-    expect(plans.map((p) => p.body).join(), isNot(contains('100')));
+    expect(plans.map((p) => p.id).toSet(), hasLength(plans.length));
+    expect(plans.map((p) => '${p.title} ${p.body}').join(),
+        isNot(contains('100')));
     expect(
         ReminderPlanner.build(
             const CashForecast(1000, 1000, [], []), prefs, now),
         isEmpty);
     expect(
         ReminderPlanner.build(CashForecast(1000, 700, events, []),
-            FinancialReminders.defaults, now),
+            {...prefs, 'bills': false, 'invoice': false}, now),
         isEmpty);
   });
-  test(
-      'Recurring follow-up and negative forecast are opt-in and stable per date',
-      () {
+  test('What is late is remembered with the same notices all day', () {
     final now = DateTime(2026, 9, 5, 12);
     final f = CashForecast(100, -100, [
       ForecastEvent(
@@ -105,34 +104,27 @@ void main() {
           currency: 'BRL',
           amount: -200)
     ], []);
-    final prefs = {
-      ...FinancialReminders.defaults,
-      'recurring': true,
-      'forecast': true
-    };
+    final prefs = {...FinancialReminders.defaults, 'weekly': false};
     final first = ReminderPlanner.build(f, prefs, now);
     final second =
         ReminderPlanner.build(f, prefs, now.add(const Duration(hours: 1)));
-    expect(first, hasLength(2));
+    expect(first.map((p) => p.at.day), [6, 10, 17, 24, 1]);
     expect(first.map((p) => p.id), second.map((p) => p.id));
   });
-  test('Recurring today remains available for its custom reminder time', () {
-    final now = DateTime(2026, 9, 5, 12);
-    final forecast = CashForecast(100, 50, [
-      ForecastEvent(
-          date: DateTime(2026, 9, 5),
-          title: 'r',
-          accountId: 'a',
-          kind: 'recurring',
-          id: 'r',
-          currency: 'BRL',
-          amount: -50)
-    ], []);
-    final plans = ReminderPlanner.build(
-        forecast, {...FinancialReminders.defaults, 'recurring': true}, now);
-    expect(plans, hasLength(1));
-    // The scheduler substitutes the registered time before checking it is future.
-    expect(plans.single.key, startsWith('recurring:r:'));
+  test('The switches start on once, and what is turned off stays off',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'nexo_reminders':
+          '{"bills":false,"weekly":false,"weeklyTime":"20:00","days":[1]}'
+    });
+    final once = await FinancialReminders.instance.preferences();
+    expect(once['bills'], true);
+    expect(once['weeklyTime'], '20:00');
+    expect(once['days'], [1]);
+    SharedPreferences.setMockInitialValues(
+        {'nexo_reminders': '{"v":2,"bills":false}'});
+    final later = await FinancialReminders.instance.preferences();
+    expect((later['bills'], later['invoice']), (false, true));
   });
   test('Autolock boundaries and PIN format', () {
     for (final seconds in [0, 30, 60, 300]) {

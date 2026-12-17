@@ -9,6 +9,7 @@ import '../database/db_helper.dart';
 import '../models/models.dart';
 import '../models/transaction_metadata.dart';
 import '../providers/app_provider.dart';
+import '../services/reminder_planner.dart';
 import '../services/pluggy_inbox.dart';
 import '../services/billing_cycle.dart';
 import '../services/card_invoices.dart';
@@ -28,6 +29,42 @@ class AssistantCommand {
 
   /// When the assistant asked (server time); stable across retries.
   final DateTime? createdAt;
+}
+
+/// What one request did, in a line: "Lançado: Mercado, R$ 45,90".
+class AssistantNote {
+  const AssistantNote(this.command, this.status, this.result);
+  final AssistantCommand command;
+  final String status;
+  final Map<String, Object?> result;
+
+  String describe(ReminderStyle style) {
+    final text = '${result[status == 'rejected' ? 'reason' : 'message'] ?? ''}';
+    if (!style.names) {
+      return status == 'rejected' ? 'Um pedido foi recusado' : 'Pedido gravado';
+    }
+    final args = command.args;
+    final name = [args['description'], args['name'], args['ticker']]
+        .whereType<String>()
+        .where((v) => v.trim().isNotEmpty)
+        .firstOrNull;
+    final cents = args['amount_cents'];
+    final money = cents is num ? style.amount(cents / 100, 'BRL') : null;
+    final what = [
+      if (name != null) style.name(name, ''),
+      if (money != null) money
+    ].join(', ');
+    final head = status == 'rejected'
+        ? 'Recusado'
+        : text.endsWith('.')
+            ? text.substring(0, text.length - 1)
+            : text;
+    final tail = status == 'rejected' ? text : '';
+    return [
+      what.isEmpty ? head : '$head: $what',
+      if (tail.isNotEmpty) '($tail)'
+    ].join(' ');
+  }
 }
 
 /// One entry of the "Feito pelo Claude" list.
@@ -246,6 +283,9 @@ class AssistantCommands {
 
   /// Requests this instance claimed and finished, for the queue status.
   int handled = 0;
+
+  /// What those requests did, for the notice of the pass.
+  final notes = <AssistantNote>[];
   DateTime? _reportedAt;
   String? _deviceId;
 
@@ -319,6 +359,7 @@ class AssistantCommands {
       }
       await remote.finish(command.id, status, result);
       handled++;
+      if (previous == null) notes.add(AssistantNote(command, status, result));
     }
     return count;
   }

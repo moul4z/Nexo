@@ -24,7 +24,6 @@ import '../services/nexo_security.dart';
 import '../services/platform_capabilities.dart';
 import '../services/file_output.dart';
 import '../services/lended_notification_service.dart';
-import '../services/budget_notification_service.dart';
 import '../services/daily_reminder_service.dart';
 import 'package:intl/intl.dart';
 import '../l10n/app_localizations.dart';
@@ -322,7 +321,6 @@ class AppProvider extends ChangeNotifier {
   final _erService = ExchangeRateService();
   final _notif = NotificationService();
   final _lendedNotif = LendedNotificationService();
-  final _budgetNotif = BudgetNotificationService();
   final _dailyNotif = DailyReminderService();
   final _loanNotif = LoanReminderService();
 
@@ -1239,7 +1237,6 @@ class AppProvider extends ChangeNotifier {
       }
     });
     await _reloadLedger();
-    await _checkBudgetAlert(t);
   }
 
   Future<void> updateTransaction(
@@ -1284,7 +1281,6 @@ class AppProvider extends ChangeNotifier {
       await txn.insert('transaction_metadata', meta.toMap());
     });
     await _reloadLedger();
-    await _checkBudgetAlert(updated);
   }
 
   /// The IOF of an international card purchase reaches the bank a day or
@@ -1333,7 +1329,6 @@ class AppProvider extends ChangeNotifier {
       }
     });
     await _reloadLedger();
-    await _checkBudgetAlert(updated);
   }
 
   /// Undo of [addIofToTransaction]: the purchase goes back to its own
@@ -1376,19 +1371,6 @@ class AppProvider extends ChangeNotifier {
       }
     });
     await _reloadLedger();
-  }
-
-  Future<void> _checkBudgetAlert(AppTransaction t) async {
-    if (!settings.budgetAlertsEnabled) return;
-    if (t.type != 'expense') return;
-    final b = budgetForCategory(t.categoryId);
-    if (b == null) return;
-    if (budgetExceeded(b)) {
-      final cat = categoryById(t.categoryId);
-      if (cat != null) {
-        await _budgetNotif.showBudgetExceeded(b, cat, budgetSpent(b));
-      }
-    }
   }
 
   Future<void> deleteTransaction(String id) async {

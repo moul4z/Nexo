@@ -1,122 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
 import 'platform_capabilities.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'time_zones.dart';
 import '../providers/app_provider.dart';
 import '../database/db_helper.dart';
+import '../investments/investment_repository.dart';
+import '../theme/app_theme.dart';
+import 'budget_notices.dart';
+import 'card_limit_alerts.dart';
 import 'cash_forecast.dart';
+import 'reminder_planner.dart';
 
-/// Opened when the person taps the weekly closing notification.
-const weeklyReviewRoute = 'weekly_review';
-
-class ReminderPlan {
-  final String key, body;
-  final DateTime at;
-
-  /// Screen to open on tap; null keeps the app on its current screen.
-  final String? route;
-  const ReminderPlan(this.key, this.body, this.at, {this.route});
-  int get id {
-    var hash = 2166136261;
-    for (final c in key.codeUnits) {
-      hash = ((hash ^ c) * 16777619) & 0x7fffffff;
-    }
-    return 1000000000 + hash % 900000000;
-  }
-}
-
-class ReminderPlanner {
-  static List<ReminderPlan> build(
-      CashForecast forecast, Map<String, dynamic> prefs, DateTime now) {
-    final plans = <ReminderPlan>[];
-    void add(String key, String body, DateTime date, int days) {
-      final day = date.subtract(Duration(days: days));
-      final at = DateTime(day.year, day.month, day.day, 9);
-      final customTimeToday = key.startsWith('recurring:') &&
-          at.year == now.year &&
-          at.month == now.month &&
-          at.day == now.day;
-      if ((at.isAfter(now) || customTimeToday) &&
-          at.isBefore(now.add(const Duration(days: 32))))
-        plans.add(ReminderPlan('$key:${at.toIso8601String()}', body, at));
-    }
-
-    for (final event in forecast.events) {
-      final type = switch (event.kind) {
-        'closing' => 'closing',
-        'invoice' => 'invoice',
-        'recurring' => 'recurring',
-        _ => event.amount >= 0 ? 'income' : 'bills'
-      };
-      // A pay that repeats follows the switch of the incomes too.
-      final pay = type == 'recurring' && event.amount > 0;
-      if (prefs[type] != true && !(pay && prefs['income'] == true)) continue;
-      final body = switch (type) {
-        'closing' => 'Um cartão fecha hoje. Confira a agenda.',
-        'invoice' => 'Há uma fatura aguardando pagamento. Confira a agenda.',
-        'income' => 'Há uma receita prevista. Confirme o recebimento no Nexo.',
-        'recurring' => pay
-            ? 'Há um recebimento previsto para hoje. Confirme no Nexo quando cair.'
-            : 'Há uma ocorrência aguardando sua confirmação.',
-        _ => 'Há uma conta a vencer. Confira a agenda.'
-      };
-      final offsets = (type == 'bills' || type == 'invoice')
-          ? ((prefs['days'] as List?) ?? [3, 1, 0]).cast<int>()
-          : [0];
-      for (final offset in offsets) {
-        add('${event.kind}:${event.id}:${event.date.toIso8601String()}:$offset',
-            body, event.date, offset);
-      }
-      // One follow-up per date, never an automatic financial settlement.
-      if (type != 'closing' &&
-          event.date.isBefore(DateTime(now.year, now.month, now.day)))
-        add(
-            'overdue:${event.kind}:${event.id}',
-            pay
-                ? 'Um recebimento esperado ainda não foi registrado. Confira se o dinheiro caiu.'
-                : 'Há um compromisso em aberto. Revise a agenda do Nexo.',
-            now.add(const Duration(days: 1)),
-            0);
-    }
-    if (prefs['forecast'] == true && forecast.projected < 0)
-      add(
-          'negative',
-          'Seu saldo previsto pode ficar negativo. Revise os próximos compromissos.',
-          now.add(const Duration(days: 1)),
-          0);
-    if (prefs['weekly'] == true) plans.addAll(weekly(prefs, now));
-    return plans;
-  }
-
-  /// Weekly closing: the next Sundays at the chosen time (22:00 default).
-  /// The text carries no amount; the review is computed on tap, locally.
-  static List<ReminderPlan> weekly(Map<String, dynamic> prefs, DateTime now) {
-    final time = '${prefs['weeklyTime'] ?? '22:00'}'.split(':');
-    final hour = (int.tryParse(time.first) ?? 22).clamp(0, 23);
-    final minute =
-        (time.length > 1 ? int.tryParse(time[1]) ?? 0 : 0).clamp(0, 59);
-    final weekday =
-        ((prefs['weeklyDay'] as int?) ?? DateTime.sunday).clamp(1, 7);
-    var day =
-        DateTime(now.year, now.month, now.day + (weekday - now.weekday) % 7);
-    final plans = <ReminderPlan>[];
-    while (plans.length < 4) {
-      final at = DateTime(day.year, day.month, day.day, hour, minute);
-      if (at.isAfter(now)) {
-        plans.add(ReminderPlan(
-            'weekly:${at.toIso8601String()}',
-            'Fechamento da semana: toque para gerar a revisão dos últimos 7 dias.',
-            at,
-            route: weeklyReviewRoute));
-      }
-      day = DateTime(day.year, day.month, day.day + 7);
-    }
-    return plans;
-  }
-}
+export 'reminder_planner.dart';
 
 class FinancialReminders {
   static final instance = FinancialReminders();
@@ -125,14 +24,22 @@ class FinancialReminders {
   bool _running = false;
   Completer<void>? _completion;
   String? lastError;
+
+  /// Everything on: the person turns off what is noise. "amounts" says
+  /// whether the notices carry names and amounts.
   static const defaults = <String, dynamic>{
-    'bills': false,
-    'income': false,
-    'recurring': false,
-    'closing': false,
-    'invoice': false,
-    'forecast': false,
-    'weekly': false,
+    'v': 2,
+    'bills': true,
+    'income': true,
+    'recurring': true,
+    'closing': true,
+    'invoice': true,
+    'forecast': true,
+    'limit': true,
+    'people': true,
+    'maturity': true,
+    'weekly': true,
+    'amounts': true,
     'weeklyTime': '22:00',
     'days': [3, 1, 0]
   };
@@ -166,18 +73,44 @@ class FinancialReminders {
     }
   }
 
-  /// Routes a notification may open: the weekly review, or "Para revisar"
-  /// (whole, or on one day) from the bank notices.
-  static bool _known(String payload) =>
-      payload == weeklyReviewRoute || payload.startsWith('notification_inbox');
+  /// Screens a notification may open (see reminderScreen).
+  static bool _known(String payload) => const [
+        weeklyReviewRoute,
+        'notification_inbox',
+        'agenda',
+        'card:',
+        'budget',
+        'goals',
+        'investments',
+        'lended',
+        'loans',
+        'bank_connections',
+        'claude_history',
+      ].any(payload.startsWith);
 
   Future<Map<String, dynamic>> preferences() async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getString('nexo_reminders');
-    return {
-      ...defaults,
-      if (raw != null) ...Map<String, dynamic>.from(jsonDecode(raw))
-    };
+    if (raw == null) return {...defaults};
+    final saved = Map<String, dynamic>.from(jsonDecode(raw));
+    // Before 1.20.1 every switch came off and the notices said nothing:
+    // they start on once; the chosen days and time stay.
+    if (saved['v'] != 2) saved.removeWhere((_, v) => v is bool);
+    return {...defaults, ...saved, 'v': 2};
+  }
+
+  /// What the notices may tell: names and amounts unless the person turned
+  /// them off, and no amounts while the balances are hidden in the app.
+  static Future<ReminderStyle> styleFor(AppProvider app) async {
+    final prefs = await instance.preferences();
+    if (prefs['amounts'] != true) return const ReminderStyle();
+    return ReminderStyle(
+        names: true,
+        money: app.settings.hideBalance
+            ? null
+            : (v, currency) => formatAmount(
+                v, currency.isEmpty ? app.settings.currency : currency),
+        accountName: (id) => app.accountById(id)?.name);
   }
 
   Future<void> save(Map<String, dynamic> values, AppProvider app) async {
@@ -202,79 +135,8 @@ class FinancialReminders {
     _completion = Completer<void>();
     try {
       final p = await SharedPreferences.getInstance();
-      if (!p.containsKey('nexo_reminders'))
-        await p.setString(
-            'nexo_reminders',
-            jsonEncode({
-              ...defaults,
-              'recurring': app.recurring.any((r) => r.reminderEnabled),
-              'invoice': app.accounts.any((a) => a.creditReminderEnabled)
-            }));
-      final prefs = await preferences();
-      final db = await DBHelper.database;
-      final payments = await db.query('card_invoice_payments');
       final now = DateTime.now();
-      CashForecast calculate(int days) => CashForecast.calculate(
-          now: now,
-          until: now.add(Duration(days: days)),
-          accounts: app.accounts,
-          transactions: app.transactions,
-          recurring: app.recurring,
-          metadata: app.transactionMetadata,
-          invoicePayments: payments,
-          convert: app.convertToMain);
-      final forecast = calculate(31);
-      // Only the next actionable occurrence can need human confirmation.
-      final events = forecast.events
-          .where((e) =>
-              e.kind != 'recurring' ||
-              app.recurring.any((r) =>
-                  r.id == e.id &&
-                  (r.reminderEnabled ||
-                      e.amount > 0 && prefs['income'] == true) &&
-                  DateTime(r.nextActionDate.year, r.nextActionDate.month,
-                          r.nextActionDate.day) ==
-                      e.date))
-          .toList();
-      final plans = ReminderPlanner.build(
-              CashForecast(forecast.current, calculate(7).projected, events,
-                  forecast.warnings),
-              prefs,
-              now)
-          .map((plan) {
-            final recurring = app.recurring
-                .where((r) =>
-                    plan.key.startsWith('recurring:${r.id}:') ||
-                    plan.key.startsWith('overdue:recurring:${r.id}:'))
-                .firstOrNull;
-            if (recurring == null) return plan;
-            final time = recurring.reminderTime.split(':');
-            final at = DateTime(
-                plan.at.year,
-                plan.at.month,
-                plan.at.day,
-                int.tryParse(time.first) ?? 9,
-                time.length > 1 ? int.tryParse(time[1]) ?? 0 : 0);
-            return ReminderPlan('${plan.key}:$at', plan.body, at);
-          })
-          .where((plan) => plan.at.isAfter(now))
-          .toList();
-      if (prefs['recurring'] == true) {
-        for (final r in app.recurring.where((r) =>
-            r.reminderEnabled && r.earlyReminderEnabled && r.canComplete)) {
-          final date = r.nextActionDate.subtract(const Duration(days: 2));
-          final time = r.reminderTime.split(':');
-          final at = DateTime(
-              date.year,
-              date.month,
-              date.day,
-              int.tryParse(time.first) ?? 9,
-              time.length > 1 ? int.tryParse(time[1]) ?? 0 : 0);
-          if (at.isAfter(now) && at.isBefore(now.add(const Duration(days: 32))))
-            plans.add(ReminderPlan('recurring-early:${r.id}:$at',
-                'Uma ocorrência vence em 2 dias. Confira no Nexo.', at));
-        }
-      }
+      final plans = await upcoming(app, now: now);
       final old = Map<String, dynamic>.from(
           jsonDecode(p.getString('nexo_reminder_jobs') ?? '{}'));
       final wanted = {for (final plan in plans) '${plan.id}': plan};
@@ -283,27 +145,14 @@ class FinancialReminders {
       }
       ensureTimeZones();
       for (final entry in wanted.entries) {
-        final plan = entry.value;
-        if (old[entry.key] == plan.key) continue;
-        await plugin.zonedSchedule(
-            plan.id,
-            'Nexo',
-            plan.body,
-            tz.TZDateTime.from(plan.at.toUtc(), tz.UTC),
-            const NotificationDetails(
-                android: AndroidNotificationDetails(
-                    'nexo_financial_reminders', 'Lembretes financeiros',
-                    channelDescription:
-                        'Contas, receitas, recorrentes, cartões e fechamento semanal',
-                    visibility: NotificationVisibility.private,
-                    importance: Importance.defaultImportance)),
-            payload: plan.route,
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime);
+        if (old[entry.key] == entry.value.signature) continue;
+        await _schedule(entry.value);
       }
-      await p.setString('nexo_reminder_jobs',
-          jsonEncode({for (final e in wanted.entries) e.key: e.value.key}));
+      await p.setString(
+          'nexo_reminder_jobs',
+          jsonEncode(
+              {for (final e in wanted.entries) e.key: e.value.signature}));
+      await BudgetNotices.afterChange(app, now: now);
       lastError = null;
     } catch (_) {
       lastError =
@@ -312,5 +161,124 @@ class FinancialReminders {
       _running = false;
       _completion!.complete();
     }
+  }
+
+  /// The notices of the next 31 days, in order. Reads only: the screen uses
+  /// it to show what is coming, on the PC too.
+  Future<List<ReminderPlan>> upcoming(AppProvider app, {DateTime? now}) async {
+    final clock = now ?? DateTime.now();
+    final prefs = await preferences();
+    final style = await styleFor(app);
+    final db = await DBHelper.database;
+    final payments = await db.query('card_invoice_payments');
+    final forecast = CashForecast.calculate(
+        now: clock,
+        until: clock.add(const Duration(days: 31)),
+        accounts: app.accounts,
+        transactions: app.transactions,
+        recurring: app.recurring,
+        metadata: app.transactionMetadata,
+        invoicePayments: payments,
+        convert: app.convertToMain);
+    final byId = {for (final r in app.recurring) r.id: r};
+    // Only the next actionable occurrence can need the person.
+    final events = forecast.events.where((e) {
+      if (e.kind != 'recurring') return true;
+      final next = byId[e.id]?.nextActionDate;
+      return next != null &&
+          DateTime(next.year, next.month, next.day) == e.date;
+    }).toList();
+    var deposits = <({String id, String name, DateTime date})>[];
+    if (prefs['maturity'] == true) {
+      try {
+        deposits = [
+          for (final p in await InvestmentRepository().load())
+            if (p.quantity > 0 && p.investment.earns?.maturity != null)
+              (
+                id: p.investment.id,
+                name: p.investment.name,
+                date: p.investment.earns!.maturity!
+              )
+        ];
+      } catch (_) {} // No portfolio yet: nothing matures.
+    }
+    String person(String id) =>
+        app.lendedPeople.where((p) => p.id == id).firstOrNull?.name ?? '';
+    return ReminderPlanner.build(
+        CashForecast(
+            forecast.current, forecast.projected, events, forecast.warnings),
+        prefs,
+        clock,
+        style: style,
+        recurring: byId,
+        shortfall:
+            ReminderPlanner.firstShortfall(forecast, clock, app.convertToMain),
+        extra: [
+          if (prefs['limit'] == true)
+            ...ReminderPlanner.limits(
+                cardLimitAlerts(
+                    accounts: app.accounts,
+                    recurring: app.recurring,
+                    now: clock),
+                style),
+          if (prefs['people'] == true) ...[
+            ...ReminderPlanner.people(
+                lended: app.lended,
+                personName: person,
+                currency: app.settings.currency,
+                style: style),
+            ...ReminderPlanner.loans(
+                loans: app.loans,
+                payments: app.loanPayments,
+                now: clock,
+                style: style),
+          ],
+          ...ReminderPlanner.maturities(deposits, style),
+        ]);
+  }
+
+  static NotificationDetails details(String body, {bool urgent = false}) =>
+      NotificationDetails(
+          android: AndroidNotificationDetails(
+              urgent ? 'nexo_due_today' : 'nexo_financial_reminders',
+              urgent ? 'Vence hoje e em aberto' : 'Lembretes financeiros',
+              channelDescription: urgent
+                  ? 'O que vence hoje, o que ficou em aberto, limites e falta de dinheiro prevista'
+                  : 'Próximos vencimentos, fechamento de cartão e fechamento semanal',
+              styleInformation: BigTextStyleInformation(body),
+              category: AndroidNotificationCategory.reminder,
+              visibility: NotificationVisibility.private,
+              importance:
+                  urgent ? Importance.high : Importance.defaultImportance,
+              priority: urgent ? Priority.high : Priority.defaultPriority));
+
+  Future<void> _schedule(ReminderPlan plan) async {
+    Future<void> at(AndroidScheduleMode mode) => plugin.zonedSchedule(
+        plan.id,
+        plan.title,
+        plan.body,
+        tz.TZDateTime.from(plan.at.toUtc(), tz.UTC),
+        details(plan.body, urgent: plan.urgent),
+        payload: plan.route,
+        androidScheduleMode: mode,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime);
+    try {
+      await at(AndroidScheduleMode.exactAllowWhileIdle);
+    } on PlatformException {
+      // Without the permission for exact alarms: around the time.
+      await at(AndroidScheduleMode.inexactAllowWhileIdle);
+    }
+  }
+
+  /// Shows now what the next notice will look like.
+  Future<void> showSample(AppProvider app) async {
+    if (!PlatformCapabilities.scheduledNotifications) return;
+    final next = (await upcoming(app)).firstOrNull;
+    final title = next?.title ?? 'Os avisos do Nexo chegam assim';
+    final body = next?.body ?? 'Nada previsto para os próximos 31 dias.';
+    await plugin.show(
+        7300, title, body, details(body, urgent: next?.urgent ?? false),
+        payload: next?.route);
   }
 }

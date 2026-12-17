@@ -9,7 +9,6 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'database/db_helper.dart' show NewerDatabaseException;
 import 'providers/app_provider.dart';
 import 'services/diagnostics.dart';
-import 'services/budget_notification_service.dart';
 import 'services/daily_reminder_service.dart';
 import 'l10n/app_localizations.dart';
 import 'theme/app_theme.dart';
@@ -17,6 +16,7 @@ import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/add_transaction_screen.dart';
 import 'screens/notification_inbox_screen.dart';
+import 'screens/reminder_routes.dart';
 import 'services/notification_service.dart';
 import 'services/lended_notification_service.dart';
 import 'services/quick_add_service.dart';
@@ -29,12 +29,10 @@ import 'widgets/security_gate.dart';
 import 'services/desktop_profile.dart';
 import 'services/desktop_window.dart';
 import 'screens/agenda_screen.dart';
-import 'screens/month_review_screen.dart';
 import 'sync/supabase_auth.dart';
 import 'sync/sync_config.dart';
 import 'sync/sync_controller.dart';
 import 'services/pluggy_inbox.dart';
-import 'services/bank_notices.dart';
 import 'sync/mcp_connectors.dart';
 import 'sync/assistant_commands.dart';
 import 'services/receipt_scan_mlkit.dart';
@@ -98,7 +96,6 @@ Future<void> startNexo() async {
   await initializeDateFormatting('pt_BR');
   await NotificationService().initialize();
   await LendedNotificationService().initialize();
-  await BudgetNotificationService().initialize();
   await DailyReminderService().initialize();
   await LoanReminderService().initialize();
   await CreditReminderService().initialize();
@@ -200,11 +197,11 @@ class _NexoAppState extends State<NexoApp> {
     });
 
     void open(String route) {
-      if (route == weeklyReviewRoute) {
-        _pushWeeklyReview();
-      } else if (route.startsWith(BankNotices.inboxRoute)) {
-        _pushInbox(day: BankNotices.dayOf(route));
-      }
+      if (!mounted || !context.read<AppProvider>().settings.onboarded) return;
+      final screen = reminderScreen(route, context.read<AppProvider>());
+      if (screen == null) return;
+      rootNavigatorKey.currentState
+          ?.push(MaterialPageRoute(builder: (_) => screen));
     }
 
     _reminderSub = FinancialReminders.instance.routes.listen(open);
@@ -239,18 +236,10 @@ class _NexoAppState extends State<NexoApp> {
     );
   }
 
-  /// The review is computed on screen from local data; the notification
-  /// itself never carries amounts. The security gate still applies.
-  void _pushWeeklyReview() {
-    if (!mounted || !context.read<AppProvider>().settings.onboarded) return;
-    rootNavigatorKey.currentState
-        ?.push(MaterialPageRoute(builder: (_) => const MonthReviewScreen()));
-  }
-
-  void _pushInbox({DateTime? day}) {
+  void _pushInbox() {
     if (!mounted || !context.read<AppProvider>().settings.onboarded) return;
     rootNavigatorKey.currentState?.push(
-        MaterialPageRoute(builder: (_) => NotificationInboxScreen(day: day)));
+        MaterialPageRoute(builder: (_) => const NotificationInboxScreen()));
   }
 
   @override

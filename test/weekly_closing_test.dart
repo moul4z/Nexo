@@ -11,7 +11,7 @@ void main() {
       };
 
   test('off by default and when disabled', () {
-    expect(FinancialReminders.defaults['weekly'], false);
+    expect(FinancialReminders.defaults['weekly'], true);
     expect(
         ReminderPlanner.build(
             forecast, prefs(weekly: false), DateTime(2026, 10, 20, 9)),

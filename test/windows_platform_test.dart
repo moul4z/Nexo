@@ -17,7 +17,6 @@ import 'package:nexo/services/lended_notification_service.dart';
 import 'package:nexo/services/loan_reminder_service.dart';
 import 'package:nexo/services/credit_reminder_service.dart';
 import 'package:nexo/services/daily_reminder_service.dart';
-import 'package:nexo/services/budget_notification_service.dart';
 import 'package:nexo/services/financial_reminders.dart';
 import 'package:nexo/services/quick_add_service.dart';
 import 'package:nexo/services/nexo_security.dart';
@@ -305,7 +304,6 @@ void main() {
       () async {
     await NotificationService().initialize();
     await NotificationService().cancelReminder('x');
-    await BudgetNotificationService().initialize();
     await LendedNotificationService().initialize();
     await LendedNotificationService().cancelLendedReminder('x');
     await LoanReminderService().initialize();

@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../database/db_helper.dart';
 import '../models/models.dart';
 import '../providers/app_provider.dart';
+import '../services/budget_notices.dart';
 import '../services/envelopes.dart';
-import '../services/spendable.dart';
 import '../widgets/nexo_ui.dart';
 import '../utils/finance_input.dart';
 
@@ -47,25 +47,6 @@ class _EnvelopesSectionState extends State<EnvelopesSection> {
     }
   }
 
-  double _referenceIncome(AppProvider app) {
-    if (app.settings.referenceIncome > 0) return app.settings.referenceIncome;
-    return spendable(
-      transactions: app.transactions,
-      metadata: app.transactionMetadata,
-      recurring: app.recurring,
-      goals: app.savingsGoals,
-      toMain: (t) => app.convertToMain(
-          t.amount,
-          t.currency.isEmpty
-              ? app.accountById(t.accountId)?.currency ?? app.settings.currency
-              : t.currency),
-      convert: app.convertToMain,
-      currencyOf: (r) =>
-          app.accountById(r.accountId)?.currency ?? app.settings.currency,
-      now: widget.now,
-    ).fixedIncome;
-  }
-
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
@@ -79,7 +60,7 @@ class _EnvelopesSectionState extends State<EnvelopesSection> {
             contributions: app.savingsContributions,
             investedCents: snapshot.data ?? 0,
             shares: app.settings.envelopeShares,
-            referenceIncome: _referenceIncome(app),
+            referenceIncome: envelopeReferenceIncome(app, widget.now),
             toMain: (t) => app.convertToMain(
                 t.amount,
                 t.currency.isEmpty

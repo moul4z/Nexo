@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.20.1] - 2026-12-17
+### Notificações
+- **Dizem o que é:** nome, valor, conta e data em cada aviso ("Fatura Cartão vence amanhã", "R$ X a pagar"), e tocar abre a tela certa. Com os saldos ocultos no app, os valores não aparecem; dá para desligar nomes e valores.
+- **Avisam mais:** falta de dinheiro prevista, com o dia e o motivo; recebimento que não foi confirmado no dia seguinte; cobrança que não cabe no limite do cartão; véspera do fechamento com o valor da fatura; orçamento e tipo de gasto a 80% e ao passar do limite; objetivo alcançado; quem ficou de pagar; vencimento de renda fixa; banco que parou de enviar dados.
+- **O que chega do banco** é avisado quando chega (entre 7h e 22h), com a lista, e não só o que era de ontem. O que o Claude fez com o app fechado também aparece em lista.
+- **Uma vez só:** o que cai no mesmo horário chega em um aviso. O que fica em aberto é lembrado depois de 1, 3 e 7 dias, e então toda semana.
+- **Próximos avisos:** a tela de Notificações mostra o que vem nos próximos 31 dias, também no PC, e manda um de teste.
+- Tudo vem ligado nesta versão, uma única vez; o que você desligar fica desligado.
+### Sincronização
+- A meta da reserva de emergência, que o app recalcula sozinho, não gera mais conflito entre os aparelhos.
+- A leitura dos investimentos de cada banco guarda o resultado, para saber se o banco não informou nada ou se a leitura falhou.
+
 ## [1.20.0] - 2026-12-17
 ### Cartão
 - **Fatura igual à do banco:** o pagamento abate primeiro a fatura mais antiga e o que sobra passa para a seguinte, mesmo quando o dia de fechamento do cartão mudou no meio. Antes ele era ligado à data exata de fechamento, e a troca do dia deixava faturas em aberto já pagas. A previsão de caixa usa a mesma conta e nunca cobra mais do que o cartão deve.

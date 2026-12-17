@@ -75,9 +75,9 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen>
                         }),
                     SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Resumo da manhã'),
+                        title: const Text('Quando chegar do banco'),
                         subtitle: const Text(
-                            'O que chegou do banco ontem e ficou sem lançamento.'),
+                            'O que chegou e ficou sem lançamento, entre 7h e 22h.'),
                         value: morning,
                         onChanged: (v) async {
                           await BankNotices.setMorningEnabled(v);
