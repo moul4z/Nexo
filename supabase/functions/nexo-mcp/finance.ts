@@ -60,6 +60,8 @@ export function recurringCents(r: Record<string, unknown>): number {
 export interface Foreign {
   currency: string; amount: number; rate: number;
   fee: number; fee_kind: "percent" | "per_unit"; then_fee?: number; then_at?: number;
+  /// Part that stays in the other currency, and how it is received.
+  keep?: number; via?: string;
 }
 const parsed = (raw: unknown): Record<string, unknown> | null => {
   if (typeof raw !== "string" || !raw) return null;
@@ -78,9 +80,10 @@ export function foreignOf(r: Record<string, unknown>): Foreign | null {
 /// cents: converted at the estimated rate, without the fee in force then.
 export function foreignNet(f: Foreign, done: number): number {
   const fee = f.then_fee !== undefined && f.then_at !== undefined && done >= f.then_at ? f.then_fee : f.fee ?? 0;
+  const amount = f.amount - (f.keep ?? 0);
   return Math.max(0, Math.round(f.fee_kind === "per_unit"
-    ? f.amount * (f.rate - fee) * 100
-    : f.amount * f.rate * (100 - fee)));
+    ? amount * (f.rate - fee) * 100
+    : amount * f.rate * (100 - fee)));
 }
 /// Day and amount of the next occurrence only, when the person changed them.
 export function nextOnly(r: Record<string, unknown>): { date?: string; cents?: number } | null {

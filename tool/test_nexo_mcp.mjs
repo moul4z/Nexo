@@ -2,7 +2,7 @@
 // stripping): `node tool/test_nexo_mcp.mjs`. Synthetic fixture only; no
 // network, no Supabase project.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { analyze, isImplicitNeutral, monthFilter, previousMonth } from '../supabase/functions/nexo-mcp/finance.ts';
 import { callTool, ToolInputError, tools } from '../supabase/functions/nexo-mcp/tools.ts';
 import { createHandler } from '../supabase/functions/nexo-mcp/mcp.ts';
@@ -1032,6 +1032,37 @@ await test('check_balances: what the person sees in the bank, for an account and
   assert.equal(q.items.length, 0);
 });
 
+await test('plan_contribution: the contribution follows the targets of the person', async () => {
+  const { contributionSplit } = await import('../supabase/functions/nexo-mcp/portfolio.ts');
+  const { cases } = JSON.parse(await readFile(new URL('../test/fixtures/contribution_cases.json', import.meta.url), 'utf8'));
+  for (const c of cases) assert.deepEqual(contributionSplit(c.current, c.targets, c.amount), c.expected, c.name);
+  const q = smartQueue();
+  const r = await pact(q, 'plan_contribution', { amount: 1000 });
+  assert.equal(r.has_targets, false);
+  assert.equal(q.items.length, 0);
+});
+
+await test('prompts: listed without the text, returned with the argument, unknown refused', async () => {
+  const handler = createHandler({
+    authenticate: async t => (t === token ? { id: 'c1', ownerId: 'u1', datasetId: 'd1' } : null),
+    load: async () => scenario, audit: async () => {}, today: () => tday, actions: () => smartQueue().deps,
+  });
+  const call = async (method, params) => (await (await handler(new Request('https://x.supabase.co/functions/v1/nexo-mcp', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  }))).json());
+  const { prompts } = (await call('prompts/list', {})).result;
+  assert(prompts.length >= 8 && prompts.every((p) => p.name && p.title && !('text' in p)));
+  const { prompts: all } = await import('../supabase/functions/nexo-mcp/prompts.ts');
+  const names = new Set([...tools, ...actions].map((t) => t.name));
+  for (const p of all) for (const m of p.text.matchAll(/\b[a-z]+_[a-z_]+\b/g)) {
+    assert(names.has(m[0]) || ['dry_run', 'recurring_id', 'leftover_plan'].includes(m[0]), `${p.name}: ${m[0]}`);
+  }
+  const got = await call('prompts/get', { name: 'posso_comprar', arguments: { compra: 'uma moto' } });
+  assert.match(got.result.messages[0].content.text, /uma moto$/);
+  assert.equal((await call('prompts/get', { name: 'x' })).error.code, -32602);
+});
+
 await test('compare_purchase: installment, total and cost of each way to pay', async () => {
   const q = smartQueue();
   const r = await pact(q, 'compare_purchase', { price: 12000, running_costs: { monthly: 200, yearly: 1200 }, options: [
@@ -1049,6 +1080,52 @@ await test('compare_purchase: installment, total and cost of each way to pay', a
   assert.match(r.options[5].warning, /sorteio ou lance/);
   await assert.rejects(pact(q, 'compare_purchase', { price: 100, options: [{ kind: 'financing', months: 10 }] }), /monthly_rate/);
   await assert.rejects(pact(q, 'compare_purchase', { price: 100, options: [{ kind: 'cash', months: 10 }] }), /não vale/);
+});
+
+const { meiCeiling, optionCost } = await import('../supabase/functions/nexo-mcp/task_actions.ts');
+await test('shared cases: ways to pay and the MEI ceiling', async () => {
+  const url = new URL('../test/fixtures/purchase_cases.json', import.meta.url);
+  const p = JSON.parse(await readFile(url, 'utf8'));
+  for (const c of p.cases) {
+    const v = optionCost(p.price, c.option);
+    if (process.env.NEXO_UPDATE_FIXTURES) c.expected = v;
+    assert.deepEqual(v, c.expected, c.name);
+  }
+  if (process.env.NEXO_UPDATE_FIXTURES) await writeFile(url, JSON.stringify(p, null, 1) + '\n');
+  const mei = JSON.parse(await readFile(new URL('../test/fixtures/mei_cases.json', import.meta.url), 'utf8'));
+  for (const c of mei.cases) assert.equal(meiCeiling(c.year, c.opened), c.expected, JSON.stringify(c));
+});
+
+await test('leftover plan, goal investments and MEI profile: settings the tools use', async () => {
+  const { minBuildFor } = await import('../supabase/functions/nexo-mcp/queue.ts');
+  const goals = [{ id: 'g1', name: 'Reserva', target_amount: 1000, current_amount: 200, is_completed: 0 }, { id: 'g2', name: 'Moto', target_amount: 5000, current_amount: 0, is_completed: 0 }];
+  const l = {
+    ...scenario, goals, categories: [{ id: 'work', name: 'Trabalho', type: 'income' }],
+    metadata: [], recurringHistory: [], recurring: [{ id: 'pay', name: 'Salário', payment_type: 'income', amount: 3000, account_id: scenario.accounts[0].id, category_id: 'work', freq_val: 1, freq_unit: 'months', next_date: '2026-11-10', start_date: '2026-01-10', paid_payments: 0 }],
+    transactions: [],
+    investments: [{ id: 'cdb', name: 'CDB', asset_class: 'Renda fixa', currency: 'BRL', price_micros: 1000000, archived: 0 }],
+    investmentOperations: [{ id: 'o', investment_id: 'cdb', kind: 'buy', quantity: 300000000, cents: 30000, date: '2026-10-01T12:00:00.000Z', created_at: '2026-10-01T12:00:00.000Z' }],
+    sharedSettings: [
+      { key: 'leftoverPlan', value: JSON.stringify({ g1: 50, g2: 30 }) },
+      { key: 'goalInvestments', value: JSON.stringify({ cdb: 'g1' }) },
+    ],
+  };
+  const q = smartQueue();
+  const plan = (await pact(q, 'get_overview', {}, l)).leftover_plan;
+  assert.equal(plan.left, 3000);
+  assert.deepEqual(plan.goals.map((g) => [g.id, g.per_month, g.missing, g.months_to_target]), [['g1', 1500, 500, 1], ['g2', 900, 5000, 6]]);
+  assert.equal(plan.free_percent, 20);
+  assert.equal(plan.free, 600);
+  const g = (await pact(q, 'get_goals', {}, l)).goals[0];
+  assert.equal(g.invested, 300);
+  assert.equal(g.missing, 500);
+  await pact(q, 'set_setting', { settings: { leftoverPlan: { g1: 60, g2: 40 } } }, l);
+  assert.equal(minBuildFor('settings.set', q.items[0].args), 62);
+  assert.equal(minBuildFor('settings.set', { values: { weekStart: 'sunday' } }), null);
+  await assert.rejects(pact(q, 'set_setting', { settings: { leftoverPlan: { g1: 80, g2: 40 } } }, l), /somam 120%/);
+  await assert.rejects(pact(q, 'set_setting', { settings: { goalInvestments: { cdb: 'nada' } } }, l), /não encontrado/);
+  await assert.rejects(pact(q, 'set_setting', { settings: { meiProfile: { opened_on: 'ontem' } } }, l), /AAAA-MM-DD/);
+  await assert.rejects(pact(q, 'add_recurring', { name: 'X', type: 'income', account_id: scenario.accounts[0].id, category_id: 'work', frequency: 'monthly', first_date: '2026-12-30', foreign: { amount: 100, rate: 5, keep: 100 } }, l), /keep/);
 });
 
 await test('get_yearly_revenue: received, expected and the proportional ceiling', async () => {
@@ -1070,7 +1147,7 @@ await test('get_yearly_revenue: received, expected and the proportional ceiling'
 
 // The same cases as test/fixed_income_test.dart.
 await test('fixed income with a known yield: value, taxes and connector', async () => {
-  const { applyYields, fixedValue, yieldView } = await import('../supabase/functions/nexo-mcp/fixed_income.ts');
+  const { applyYields, fixedValue, ipcaDaily, yieldView } = await import('../supabase/functions/nexo-mcp/fixed_income.ts');
   const { minBuildFor } = await import('../supabase/functions/nexo-mcp/queue.ts');
   const fx = JSON.parse(await readFile(new URL('../test/fixtures/fixed_income_cases.json', import.meta.url), 'utf8'));
   const rates = {};
@@ -1079,7 +1156,7 @@ await test('fixed income with a known yield: value, taxes and connector', async 
   }
   const rows = (c) => c.operations.map(([kind, date, quantity, cents], i) => ({ id: `o${i}`, investment_id: 'cdb', kind, quantity, cents, date: `${date}T12:00:00.000Z`, created_at: `${date}T12:00:00.000Z` }));
   for (const c of fx.cases) {
-    const v = fixedValue(c.yield, rows(c), rates, fx.from, fx.today);
+    const v = fixedValue(c.yield, rows(c), c.yield.index === 'ipca' ? ipcaDaily(Object.keys(rates), fx.ipca) : rates, fx.from, fx.today);
     if (process.env.NEXO_UPDATE_FIXTURES) c.expected = v;
     assert.deepEqual(v, c.expected, c.name);
     assert.equal(v.net, v.gross - v.incomeTax - v.iof);
@@ -1105,7 +1182,7 @@ await test('fixed income with a known yield: value, taxes and connector', async 
   assert.deepEqual(q.items[2].args, { id: 'cdb', yield: null });
   await assert.rejects(pact(q, 'add_investment', { name: 'X', asset_class: 'Ações', quantity: 1, total: 5, date: '2026-09-01', yield: { index: 'cdi', rate: 100 } }, l), /Renda fixa/);
   await assert.rejects(pact(q, 'add_investment', { name: 'X', asset_class: 'Renda fixa', total: 5, date: '2026-09-01' }, l), ToolInputError);
-  await assert.rejects(pact(q, 'update_investment', { id: 'cdb', yield: { index: 'ipca', rate: 6 } }, l), /cdi, selic ou pre/);
+  await assert.rejects(pact(q, 'update_investment', { id: 'cdb', yield: { index: 'igpm', rate: 6 } }, l), /cdi, selic, pre ou ipca/);
 });
 
 await test('a pay in dollars and "só a próxima" through the connector', async () => {

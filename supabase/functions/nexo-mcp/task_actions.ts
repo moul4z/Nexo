@@ -6,6 +6,8 @@ import { balanceCents, ToolInputError, type ToolDefinition } from "./tools.ts";
 import { addMonths, cardInvoices, cycleFor, planned } from "./invoices.ts";
 import { dailyAverage, projection, walk } from "./cash.ts";
 import { recurringMonth } from "./recurring.ts";
+import { sharedSettings } from "./settings.ts";
+import { classValues, contributionSplit, goalInvested } from "./portfolio.ts";
 import type { ActionDeps } from "./actions.ts";
 
 type Args = Record<string, unknown>;
@@ -31,7 +33,7 @@ function cardDays(l: Ledger, id: string, today: string) {
   };
 }
 
-export const readOnlyTask = new Set(["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue"]);
+export const readOnlyTask = new Set(["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue", "plan_contribution"]);
 
 export const taskActions: (ToolDefinition & { destructive?: boolean })[] = [
   {
@@ -63,9 +65,9 @@ export const taskActions: (ToolDefinition & { destructive?: boolean })[] = [
   {
     name: "get_yearly_revenue", title: "Faturamento do ano (MEI)",
     description:
-      "Quanto já entrou no ano e quanto ainda deve entrar pelas receitas recorrentes, comparado com o teto do MEI (R$ 81.000 por ano, " +
-      "proporcional aos meses no ano da abertura). Informe as categorias ou contas que recebem o trabalho da empresa: sem elas, soma " +
-      "todas as receitas. Conta o valor lançado no Nexo, que já vem sem as taxas; para a declaração vale o valor bruto das notas. Só leitura.",
+      "Quanto já entrou no ano e quanto ainda deve entrar pelas receitas recorrentes, comparado com o teto do MEI daquele ano " +
+      "(R$ 81 mil em 2026, R$ 110 mil em 2027 e R$ 140 mil de 2028 em diante, proporcional aos meses no ano da abertura). Usa as " +
+      "categorias, contas e abertura da configuração meiProfile; informe outras para mudar só esta consulta. Sem nenhuma, soma todas as receitas. Conta o valor lançado no Nexo, que já vem sem as taxas; para a declaração vale o valor bruto das notas. Só leitura.",
     inputSchema: obj({
       year: { type: "integer", minimum: 2000, maximum: 2100, description: "Padrão: o ano atual" },
       category_ids: { type: "array", maxItems: 30, items: { type: "string" } },
@@ -73,6 +75,14 @@ export const taskActions: (ToolDefinition & { destructive?: boolean })[] = [
       opened_on: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Abertura do MEI, se foi neste ano" },
       ceiling: { ...positive, description: "Outro teto anual, se a lei mudar" },
     }),
+  },
+  {
+    name: "plan_contribution", title: "Dividir o aporte",
+    description:
+      "Divide um aporte pelas classes da carteira para chegar perto das % que a pessoa escolheu (configuração allocationTargets), só " +
+      "comprando, sem vender. É conta com as metas dela, não recomendação: não indique ativo. Sem metas, pergunte as % e grave com " +
+      "set_setting. Não grava nada.",
+    inputSchema: obj({ amount: { ...positive, description: "Quanto vai investir, em reais" } }, ["amount"]),
   },
   {
     name: "compare_purchase", title: "Comparar formas de comprar",
@@ -115,6 +125,15 @@ const number = (v: unknown, name: string, min: number, max: number): number => {
 };
 const shift = (d: string, days: number) => new Date(Date.parse(`${d}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 
+/// Ceiling of the MEI in cents (Lei Complementar 238/2026; the value from
+/// 2028 on depends on the federal budget). In the opening year it follows the
+/// months, the opening one in full. MeiYear.ceilingOf in the app.
+export function meiCeiling(year: number, opened?: string): number {
+  const [yearly, month] = year <= 2026 ? [8100000, 675000] : year === 2027 ? [11000000, 916667] : [14000000, 1166667];
+  const months = opened?.startsWith(`${year}-`) ? 13 - Number(opened.slice(5, 7)) : 12;
+  return months === 12 ? yearly : month * months;
+}
+
 /// Equal installments of [value] at [rate] a month, in cents.
 export function priceInstallment(value: number, rate: number, months: number): number {
   return Math.round(rate === 0 ? value / months : (value * rate) / (1 - (1 + rate) ** -months));
@@ -135,7 +154,7 @@ export function financing(value: number, rate: number, months: number, system: s
 
 /// What the recurring entries leave in a full month, and the day-to-day
 /// spending of the last 28 days.
-function monthly(l: Ledger, today: string) {
+export function monthlyRoom(l: Ledger, today: string) {
   const month = addMonths(`${today.slice(0, 7)}-01`, 1, 1).slice(0, 7);
   let income = 0, expense = 0;
   for (const i of recurringMonth(l, month, today)) {
@@ -146,6 +165,44 @@ function monthly(l: Ledger, today: string) {
   const d = dailyAverage(l, today);
   const spending = Math.round((d.cash + [...d.cards.values()].reduce((s, v) => s + v, 0)) * 30);
   return { month, income, expense, spending, left: income - expense - spending };
+}
+
+/// How the person splits what is left of a month (setting leftoverPlan):
+/// percent per goal, the rest is free. LeftoverPlan in the app.
+export function leftoverView(l: Ledger, today: string) {
+  const plan = (sharedSettings(l).leftoverPlan ?? {}) as Record<string, number>;
+  const goals = (l.goals ?? []).filter((g) => g.is_completed !== 1 && num(plan[text(g.id)]) > 0);
+  const room = monthlyRoom(l, today);
+  const left = Math.max(0, room.left);
+  const part = (p: number) => Math.round(left * p / 100);
+  const planned = goals.reduce((s, g) => s + num(plan[text(g.id)]), 0);
+  return {
+    month: room.month, income: money(room.income), fixed_expenses: money(room.expense), day_to_day: money(room.spending),
+    left: money(room.left),
+    goals: goals.map((g) => {
+      const percent = num(plan[text(g.id)]), amount = part(percent);
+      const missing = cents(num(g.target_amount)) - cents(num(g.current_amount)) - goalInvested(l, text(g.id));
+      const months = missing <= 0 ? 0 : amount > 0 ? Math.ceil(missing / amount) : null;
+      return { id: text(g.id), name: text(g.name), percent, per_month: money(amount), missing: money(Math.max(0, missing)),
+        months_to_target: months !== null && months <= 600 ? months : null };
+    }),
+    free_percent: 100 - planned, free: money(left - goals.reduce((s, g) => s + part(num(plan[text(g.id)])), 0)),
+    set: goals.length > 0,
+  };
+}
+
+/// What one way to pay costs, in cents: PurchaseCost.of in the app;
+/// test/fixtures/purchase_cases.json pins both.
+export function optionCost(price: number, o: { kind: string; down?: number; months?: number; rate?: number; sac?: boolean; total?: number; adminFee?: number }) {
+  if (o.kind === "cash") return { upfront: price, first: 0, last: 0, total: price, months: 0 };
+  const down = o.down ?? 0, months = o.months ?? 1;
+  if (o.kind === "financing") {
+    const f = financing(price - down, (o.rate ?? 0) / 100, months, o.sac ? "sac" : "price");
+    return { upfront: down, first: f.first, last: f.last, total: down + f.total, months };
+  }
+  const total = o.kind === "installments" ? o.total ?? price : Math.round(price * (1 + (o.adminFee ?? 0) / 100));
+  const each = Math.round((total - down) / months);
+  return { upfront: down, first: each, last: each, total, months };
 }
 
 export async function callTaskAction(name: string, args: Args, l: Ledger, today: string, deps: ActionDeps,
@@ -187,7 +244,9 @@ export async function callTaskAction(name: string, args: Args, l: Ledger, today:
         next_30_days: { ending_cash: money(path.end), lowest_point: { balance: money(path.lowest), date: path.lowestDate } },
         goals: (l.goals ?? []).filter((g) => g.is_completed !== 1).map((g) => ({
           id: text(g.id), name: text(g.name), saved: money(cents(num(g.current_amount))), target: money(cents(num(g.target_amount))),
+          invested: goalInvested(l, text(g.id)) ? money(goalInvested(l, text(g.id))) : undefined,
         })),
+        leftover_plan: leftoverView(l, today),
         bank_data: await freshness(),
         queue: q ? { pending: q.pending, waiting_for_app_update: Number(q.waiting_for_update ?? 0) > 0 || undefined } : undefined,
         note: "next_30_days usa recorrentes, pendentes e faturas, sem o gasto do dia a dia (get_cash_projection com daily_spending inclui). " +
@@ -198,22 +257,26 @@ export async function callTaskAction(name: string, args: Args, l: Ledger, today:
       only(args, ["year", "category_ids", "account_ids", "opened_on", "ceiling"]);
       const year = args.year === undefined ? Number(today.slice(0, 4)) : args.year;
       if (typeof year !== "number" || !Number.isInteger(year) || year < 2000 || year > 2100) throw new ToolInputError("year inválido.");
+      const profile = (sharedSettings(l).meiProfile ?? {}) as Record<string, unknown>;
       const pick = (key: string, known: { id?: unknown }[]): Set<string> | null => {
         const v = args[key];
-        if (v === undefined) return null;
+        if (v === undefined) {
+          const saved = Array.isArray(profile[key]) ? (profile[key] as unknown[]).filter((id) => known.some((k) => k.id === id)) : [];
+          return saved.length ? new Set(saved as string[]) : null;
+        }
         if (!Array.isArray(v) || !v.length || v.length > 30) throw new ToolInputError(`${key}: de 1 a 30 ids.`);
         for (const id of v) if (!known.some((k) => k.id === id)) throw new ToolInputError(`${key}: ${String(id).slice(0, 60)} não existe.`);
         return new Set(v as string[]);
       };
       const categories = pick("category_ids", l.categories), accounts = pick("account_ids", l.accounts);
-      const opened = args.opened_on as string | undefined;
+      const opened = (args.opened_on ?? (text(profile.opened_on) || undefined)) as string | undefined;
       if (opened !== undefined && (typeof opened !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(opened) || Number.isNaN(Date.parse(opened)))) {
         throw new ToolInputError("opened_on deve ser AAAA-MM-DD.");
       }
-      const yearly = args.ceiling === undefined ? 8100000 : cents(number(args.ceiling, "ceiling", 0.01, 1e9));
       // In the opening year the ceiling follows the months, the first one included.
       const months = opened?.startsWith(`${year}-`) ? 13 - Number(opened.slice(5, 7)) : 12;
-      const ceiling = Math.round(yearly * months / 12);
+      const ceiling = args.ceiling === undefined ? meiCeiling(year, opened)
+        : Math.round(cents(number(args.ceiling, "ceiling", 0.01, 1e9)) * months / 12);
       const wanted = (account: unknown, category: unknown) =>
         (!categories || categories.has(text(category))) && (!accounts || accounts.has(text(account)));
       const index = metadataIndex(l);
@@ -238,7 +301,7 @@ export async function callTaskAction(name: string, args: Args, l: Ledger, today:
         used_percent: Math.round(received / ceiling * 1000) / 10, projected_percent: Math.round(total / ceiling * 1000) / 10,
         projected_over_ceiling: total > ceiling,
         by_month: [...byMonth].sort(([a], [b]) => a < b ? -1 : 1).map(([month, v]) => ({ month, received: money(v) })),
-        counted: categories || accounts ? "só as categorias e contas informadas" : "todas as receitas: informe category_ids ou account_ids para contar só a empresa",
+        counted: categories || accounts ? "só as categorias e contas informadas" : "todas as receitas: informe category_ids ou account_ids (ou grave meiProfile com set_setting) para contar só a empresa",
         note: "Valor que entrou nas contas, sem as taxas. A declaração do MEI usa o valor bruto das notas.",
       };
     }
@@ -285,6 +348,24 @@ export async function callTaskAction(name: string, args: Args, l: Ledger, today:
         note: "difference positivo: o banco tem mais que o Nexo (no cartão, deve menos). Nada foi gravado: mostre a lista, peça um sim e use run_batch.",
       };
     }
+    case "plan_contribution": {
+      only(args, ["amount"]);
+      const amount = cents(number(args.amount, "amount", 0.01, 1e9));
+      const targets = (sharedSettings(l).allocationTargets ?? {}) as Record<string, number>;
+      const current = classValues(l);
+      const total = Object.values(current).reduce((s, v) => s + v, 0);
+      const split = contributionSplit(current, targets, amount);
+      const percent = (v: number, of: number) => of > 0 ? Math.round((v / of) * 1000) / 10 : 0;
+      return {
+        amount: money(amount), portfolio: money(total), has_targets: Object.keys(targets).length > 0,
+        classes: [...new Set([...Object.keys(targets), ...Object.keys(current)])].map((c) => ({
+          asset_class: c, now: money(current[c] ?? 0), now_percent: percent(current[c] ?? 0, total), target_percent: targets[c] ?? 0,
+          contribute: money(split[c] ?? 0), after_percent: percent((current[c] ?? 0) + (split[c] ?? 0), total + amount),
+        })),
+        note: Object.keys(targets).length ? "Só compras: o que está acima da meta fica como está. Nada foi gravado."
+          : "A pessoa ainda não escolheu as %. Pergunte e grave em allocationTargets (soma 100).",
+      };
+    }
     case "compare_purchase": {
       only(args, ["price", "options", "running_costs"]);
       const price = cents(number(args.price, "price", 0.01, 1e9));
@@ -294,7 +375,7 @@ export async function callTaskAction(name: string, args: Args, l: Ledger, today:
       only(costs, ["monthly", "yearly"]);
       const running = cents(costs.monthly === undefined ? 0 : number(costs.monthly, "monthly", 0, 1e9)) +
         Math.round(cents(costs.yearly === undefined ? 0 : number(costs.yearly, "yearly", 0, 1e9)) / 12);
-      const now = monthly(l, today);
+      const now = monthlyRoom(l, today);
       const cash = projection(l, today, today, null).start;
       const options = (list as Args[]).map((o, i) => {
         if (!o || typeof o !== "object" || Array.isArray(o)) throw new ToolInputError(`options[${i}] deve ser um objeto.`);
@@ -309,28 +390,24 @@ export async function callTaskAction(name: string, args: Args, l: Ledger, today:
         if (extra.length) throw new ToolInputError(`options[${i}]: ${extra.join(", ")} não vale para ${kind}.`);
         const down = o.down_payment === undefined ? 0 : cents(number(o.down_payment, "down_payment", 0, 1e9));
         if (down >= price && kind !== "cash") throw new ToolInputError(`options[${i}]: a entrada cobre o preço; use cash.`);
-        let first = 0, last = 0, total = price, months = 0;
+        let cost = optionCost(price, { kind: "cash" });
         if (kind !== "cash") {
-          months = number(o.months, `options[${i}].months`, 1, 480);
+          const months = number(o.months, `options[${i}].months`, 1, 480);
           if (!Number.isInteger(months)) throw new ToolInputError(`options[${i}].months deve ser inteiro.`);
           if (kind === "installments") {
-            total = o.total === undefined ? price : cents(number(o.total, "total", 0.01, 1e9));
+            const total = o.total === undefined ? price : cents(number(o.total, "total", 0.01, 1e9));
             if (total <= down) throw new ToolInputError(`options[${i}]: total deve ser maior que a entrada.`);
-            first = last = Math.round((total - down) / months);
+            cost = optionCost(price, { kind, down, months, total });
           } else if (kind === "financing") {
             if (o.monthly_rate === undefined) throw new ToolInputError(`options[${i}]: informe monthly_rate, a taxa da proposta.`);
             if (o.system !== undefined && o.system !== "price" && o.system !== "sac") throw new ToolInputError("system deve ser price ou sac.");
-            const f = financing(price - down, number(o.monthly_rate, "monthly_rate", 0, 30) / 100, months, String(o.system ?? "price"));
-            first = f.first;
-            last = f.last;
-            total = down + f.total;
+            cost = optionCost(price, { kind, down, months, rate: number(o.monthly_rate, "monthly_rate", 0, 30), sac: o.system === "sac" });
           } else {
             if (o.admin_fee_percent === undefined) throw new ToolInputError(`options[${i}]: informe admin_fee_percent, a taxa total do contrato.`);
-            total = Math.round(price * (1 + number(o.admin_fee_percent, "admin_fee_percent", 0, 100) / 100));
-            first = last = Math.round((total - down) / months);
+            cost = optionCost(price, { kind, down, months, adminFee: number(o.admin_fee_percent, "admin_fee_percent", 0, 100) });
           }
         }
-        const upfront = kind === "cash" ? price : down;
+        const { upfront, first, last, total, months } = cost;
         const perMonth = first + running;
         return {
           label: text(o.label) || { cash: "À vista", installments: "Parcelado", financing: "Financiado", consorcio: "Consórcio" }[kind],

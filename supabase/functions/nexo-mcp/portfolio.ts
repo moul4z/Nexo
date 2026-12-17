@@ -2,7 +2,8 @@
 // (lib/investments/investment_models.dart): money fields are in reais, the
 // `native` ones in the asset currency; a foreign operation carries what it
 // cost in reais on its own day (brl_cents).
-import { num, type Row, text } from "./finance.ts";
+import { type Ledger, num, type Row, text } from "./finance.ts";
+import { sharedSettings } from "./settings.ts";
 
 export const FX_SCALE = 1_000_000;
 
@@ -72,4 +73,40 @@ export function lastRate(investments: Row[], currency: string): number | null {
     .filter((i) => (text(i.currency) || "BRL") === currency && num(i.fx_micros) > 0)
     .sort((a, b) => text(b.price_at).localeCompare(text(a.price_at)));
   return priced.length ? num(priced[0].fx_micros) : null;
+}
+
+/// What the investments tied to a goal (setting goalInvestments) are worth.
+export function goalInvested(l: Ledger, goalId: string): number {
+  const links = (sharedSettings(l).goalInvestments ?? {}) as Record<string, string>;
+  return l.investments.filter((i) => i.archived !== 1 && links[text(i.id)] === goalId)
+    .reduce((s, i) => s + position(i, l.investmentOperations).value, 0);
+}
+
+/// Cents per class of a contribution that moves the portfolio towards the
+/// targets (setting allocationTargets), buying only. The same rule as
+/// ContributionPlan.split; test/fixtures/contribution_cases.json pins both.
+export function contributionSplit(current: Record<string, number>, targets: Record<string, number>, amount: number): Record<string, number> {
+  const wanted = Object.entries(targets).filter(([, v]) => v > 0);
+  if (amount <= 0 || !wanted.length) return {};
+  const total = Object.values(current).reduce((s, v) => s + v, 0) + amount;
+  const lacks = wanted.map(([k, v]) => [k, Math.max(0, Math.floor(total * v / 100) - (current[k] ?? 0))] as const).filter(([, v]) => v > 0);
+  const sum = lacks.reduce((s, [, v]) => s + v, 0);
+  const out: Record<string, number> = {};
+  let left = amount;
+  lacks.forEach(([k, v], i) => {
+    const part = i === lacks.length - 1 ? left : Math.min(left, Math.round(amount * (v / sum)));
+    if (part > 0) out[k] = part;
+    left -= part;
+  });
+  return out;
+}
+
+/// Value today of each class of the portfolio, in cents.
+export function classValues(l: Ledger): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const i of l.investments.filter((x) => x.archived !== 1)) {
+    const v = position(i, l.investmentOperations).value;
+    if (v > 0) out[text(i.asset_class)] = (out[text(i.asset_class)] ?? 0) + v;
+  }
+  return out;
 }

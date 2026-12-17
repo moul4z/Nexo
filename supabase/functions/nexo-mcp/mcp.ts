@@ -12,6 +12,7 @@ import { readOnlyTask } from "./task_actions.ts";
 import { callTool, ToolInputError, tools } from "./tools.ts";
 
 export const serverInfo = { name: "nexo", title: "Nexo", version: "0.2.0" };
+import { prompts } from "./prompts.ts";
 const supported = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
 export interface Connector {
@@ -94,8 +95,15 @@ export const instructions =
   "bate com o banco mesmo se o dia de fechamento mudou; pay_card_invoice aceita closing_date; ajuste de saldo do cartão não é compra. " +
   "get_recurring com month mostra o mês inteiro por conta e cartão. Salário em dólar: foreign em add_recurring e update_recurring " +
   "(valor, cotação e taxa em % ou reais por dólar, com a taxa que passa a valer depois de N recebimentos); tudo pode mudar quando a " +
-  "pessoa quiser. next_only muda só a próxima data ou valor. Renda fixa com yield (% do CDI, Selic ou prefixado) é calculada todo dia, " +
-  "com imposto, líquido e quanto rende por dia; não peça quantidade. get_yearly_revenue compara o faturamento com o teto do MEI.";
+  "pessoa quiser. next_only muda só a próxima data ou valor. Renda fixa com yield (% do CDI, Selic, prefixado ou IPCA+) é calculada todo dia, " +
+  "com imposto, líquido e quanto rende por dia; não peça quantidade. get_yearly_revenue compara o faturamento com o teto do MEI do ano " +
+  "(sobe para R$ 110 mil em 2027); grave categorias, contas e abertura em meiProfile. leftoverPlan guarda a divisão da sobra do mês " +
+  "(% por objetivo, o resto é livre) e get_overview traz leftover_plan com quanto vai para cada objetivo e em quantos meses ele fecha: " +
+  "use quando a pessoa perguntar quanto guardar. goalInvestments liga um investimento a um objetivo (a reserva no CDB conta para a meta). " +
+  "allocationTargets guarda a carteira desejada e plan_contribution divide um aporte por ela. accountChecks diz até que dia cada conta " +
+  "bateu com o banco: mudar algo antes disso pode desfazer a conferência, avise. Essas configurações mudam com set_setting, sempre com o " +
+  "mapa inteiro. Aposta: lance o que foi apostado como gasto e o prêmio como " +
+  "reembolso na mesma categoria, para a análise mostrar o resultado real, nunca como renda.";
 
 type Json = Record<string, unknown>;
 const rpcError = (id: unknown, code: number, message: string) => ({
@@ -115,7 +123,7 @@ async function dispatch(message: Json, connector: Connector, deps: Deps): Promis
         jsonrpc: "2.0", id,
         result: {
           protocolVersion: typeof requested === "string" && supported.includes(requested) ? requested : supported[1],
-          capabilities: { tools: { listChanged: false } },
+          capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
           serverInfo,
           instructions,
         },
@@ -141,6 +149,21 @@ async function dispatch(message: Json, connector: Connector, deps: Deps): Promis
           ],
         },
       };
+    case "prompts/list":
+      return { jsonrpc: "2.0", id, result: { prompts: prompts.map(({ text: _, ...p }) => p) } };
+    case "prompts/get": {
+      const p = prompts.find((x) => x.name === params.name);
+      if (!p) return rpcError(id, -32602, "Unknown prompt");
+      const given = (params.arguments ?? {}) as Json;
+      const extra = (p.arguments ?? []).map((a) => typeof given[a.name] === "string" ? String(given[a.name]).trim().slice(0, 200) : "").filter(Boolean);
+      return {
+        jsonrpc: "2.0", id,
+        result: {
+          description: p.description,
+          messages: [{ role: "user", content: { type: "text", text: [p.text, ...extra].join("\n\n") } }],
+        },
+      };
+    }
     case "tools/call": {
       const name = params.name;
       const isAction = deps.actions !== undefined && actions.some((t) => t.name === name);

@@ -102,6 +102,7 @@ Legenda: **ok** cobre o que a tela faz, com os mesmos números e as mesmas regra
 | Análises: por categoria, agrupado | get_spending_by_category, get_spending_breakdown | ok | conta, subcategoria, dia da semana, tipo de gasto, estabelecimento |
 | Análises: tendência, patrimônio, projeção | get_monthly_trend, get_net_worth, get_cash_projection | ok | taxa de poupança, menor saldo previsto |
 | Simular (Mais e Ctrl+K) | simulate_cash (só leitura) | ok | 1.19: entrada, saída, venda de bem, venda de investimento na liquidação, pagamento parcial de fatura com juros do rotativo (`interest_monthly_percent` em update_account); nada é gravado |
+| Plano de aportes | plan_contribution (só leitura), set_setting (allocationTargets) | ok | 1.20: divide o aporte pelas metas da pessoa, só comprando |
 | Comparar formas de comprar | compare_purchase (só leitura) | ok | 1.20: à vista, parcelado, Price, SAC e consórcio, com o custo de ter o bem e o peso na renda |
 | Pedidos do Claude: situação, lista | get_request_status, list_requests | ok | |
 | Desfazer pedido | undo_request; botão Desfazer no app | ok | recusa se algo mudou depois; 1.20: cancela o que ainda espera na fila |

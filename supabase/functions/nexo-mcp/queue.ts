@@ -24,6 +24,9 @@ export function minBuildFor(kind: string, args: Record<string, unknown>): number
   if ("yield" in args || (kind === "investment.operation" && args.brl_cents === undefined && args.quantity_micros === undefined)) return CARD_BUILD;
   if ((kind === "recurring.add" || kind === "recurring.edit") && ("foreign" in args || "next_only" in args)) return CARD_BUILD;
   if (kind === "invoice.pay" && "closing_date" in args) return CARD_BUILD;
+  // An older app refuses the whole request over a setting it does not know.
+  if (kind === "settings.set" && Object.keys((args.values ?? {}) as Record<string, unknown>)
+    .some((k) => ["leftoverPlan", "goalInvestments", "meiProfile", "accountChecks", "allocationTargets"].includes(k))) return CARD_BUILD;
   if (kind === "suggestion.recurring" || kind === "recurring.link") return RECURRING_BANK_BUILD;
   // An older app would save the recurring without its IOF.
   if ((kind === "recurring.add" || kind === "recurring.edit") && "iof_percent" in args) return RECURRING_BANK_BUILD;

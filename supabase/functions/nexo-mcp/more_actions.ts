@@ -6,6 +6,7 @@ import {
 } from "./finance.ts";
 import { ToolInputError, type ToolDefinition } from "./tools.ts";
 import { sharedSettings } from "./settings.ts";
+import { goalInvested } from "./portfolio.ts";
 import { cardInvoices } from "./invoices.ts";
 import { recurringMonth } from "./recurring.ts";
 
@@ -62,6 +63,8 @@ const foreignField = {
     fee_kind: { type: "string", enum: ["percent", "per_unit"], description: "percent: % do valor; per_unit: reais descontados por unidade (spread). Pergunte se não estiver claro" },
     then_fee: { type: "number", minimum: 0, maximum: 100, description: "Taxa que passa a valer depois" },
     then_after: { type: "integer", minimum: 1, maximum: 600, description: "Depois de quantos recebimentos, a partir de agora, then_fee passa a valer" },
+    keep: { type: "number", minimum: 0, maximum: 10000000, description: "Quanto fica na moeda de fora (conta em dólar) e não vira reais" },
+    via: { type: "string", maxLength: 20, description: "Como recebe: ACH, wire… Só para lembrar" },
   },
 };
 const nextOnlyField = {
@@ -245,7 +248,7 @@ export const moreActions: (ToolDefinition & { destructive?: boolean })[] = [
   {
     name: "get_goals",
     title: "Objetivos",
-    description: "Objetivos de economia (reservas) com meta, valor guardado e quanto falta.",
+    description: "Objetivos de economia (reservas) com meta, valor guardado, investimentos ligados (configuração goalInvestments) e quanto falta.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -394,7 +397,7 @@ function foreignArg(args: Args, type: string, done: number): Foreign | undefined
   if (f === undefined) return undefined;
   if (!f || typeof f !== "object" || Array.isArray(f)) throw new ToolInputError("foreign deve ser um objeto.");
   if (type !== "income") throw new ToolInputError("foreign só vale para receita.");
-  only(f, ["currency", "amount", "rate", "fee", "fee_kind", "then_fee", "then_after"]);
+  only(f, ["currency", "amount", "rate", "fee", "fee_kind", "then_fee", "then_after", "keep", "via"]);
   const n = (key: string, min: number, max: number, required: boolean): number | undefined => {
     const v = f[key];
     if (v === undefined && !required) return undefined;
@@ -408,10 +411,14 @@ function foreignArg(args: Args, type: string, done: number): Foreign | undefined
   const then = n("then_fee", 0, 100, false), after = n("then_after", 1, 600, false);
   if ((then === undefined) !== (after === undefined)) throw new ToolInputError("foreign: then_fee e then_after vão juntos.");
   if (after !== undefined && !Number.isInteger(after)) throw new ToolInputError("foreign.then_after deve ser inteiro.");
+  const keep = n("keep", 0, 10000000, false) ?? 0;
+  if (keep >= (f.amount as number)) throw new ToolInputError("foreign.keep deve ser menor que amount.");
+  if (f.via !== undefined && (typeof f.via !== "string" || f.via.trim().length > 20)) throw new ToolInputError("foreign.via: até 20 letras.");
   const out: Foreign = {
     currency: currency as string, amount: n("amount", 0.01, 10000000, true)!, rate: n("rate", 0.0001, 1000, true)!,
     fee: n("fee", 0, 100, false) ?? 0, fee_kind: kind,
     ...(then === undefined ? {} : { then_fee: then, then_at: done + after! }),
+    ...(keep > 0 ? { keep } : {}), ...(f.via ? { via: (f.via as string).trim() } : {}),
   };
   if (foreignNet(out, done) <= 0 || foreignNet(out, done + 600) <= 0) throw new ToolInputError("foreign: a taxa consome todo o valor.");
   return out;
@@ -424,6 +431,7 @@ function foreignView(r: Row) {
   return {
     currency: f.currency, amount: f.amount, rate: f.rate, fee: f.fee, fee_kind: f.fee_kind,
     then_fee: f.then_fee, then_after: f.then_at === undefined ? undefined : Math.max(0, f.then_at - done),
+    keep: f.keep || undefined, via: f.via || undefined,
     arrives_next: money(foreignNet(f, done)),
   };
 }
@@ -820,7 +828,8 @@ export async function callMoreAction(name: string, rawArgs: unknown, l: Ledger, 
             name: text(g.name),
             target: money(target),
             saved: money(saved),
-            missing: money(Math.max(target - saved, 0)),
+            invested: goalInvested(l, text(g.id)) ? money(goalInvested(l, text(g.id))) : undefined,
+            missing: money(Math.max(target - saved - goalInvested(l, text(g.id)), 0)),
             target_date: g.target_date ? day(text(g.target_date)) : undefined,
             completed: g.is_completed === 1 || g.is_completed === true,
             auto_target: plan?.goal_id === g.id ? {
