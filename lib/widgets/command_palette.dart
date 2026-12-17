@@ -9,6 +9,7 @@ import '../screens/add_transaction_screen.dart';
 import '../screens/assets_screen.dart';
 import '../screens/backup_screen.dart';
 import '../screens/balance_check_screen.dart';
+import '../screens/bank_positions_screen.dart';
 import '../screens/card_invoice_screen.dart';
 import '../screens/categories_screen.dart';
 import '../screens/compare_purchase_screen.dart';
@@ -252,6 +253,12 @@ List<CommandEntry> paletteEntries(AppProvider app, String query) {
         subtitle: 'Saldo do Open Finance × Nexo',
         icon: Icons.fact_check_outlined,
         run: (h) => h.push(const BalanceCheckScreen())),
+    CommandEntry(
+        title: 'Carteira e bancos',
+        subtitle: 'Investimentos do Open Finance × Nexo',
+        icon: Icons.savings_outlined,
+        keywords: 'comparar investimento posição cdb caixinha corretora',
+        run: (h) => h.push(const BankPositionsScreen())),
     CommandEntry(
         title: 'Exportar relatório',
         icon: Icons.table_view_rounded,

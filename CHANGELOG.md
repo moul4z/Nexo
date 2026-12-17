@@ -14,6 +14,7 @@
 - **Renda fixa que rende todo dia:** CDB, caixinha, LCI/LCA, Tesouro Selic e prefixado. O Nexo calcula bruto, imposto de renda, IOF, líquido e quanto rende por dia útil, com as taxas do Banco Central. Na aplicação e no resgate basta o valor. IPCA+ também, pela curva e com o último IPCA publicado.
 - **Imposto do papel:** pelo prazo, isento ou alíquota única de 5% (a que o Congresso aprovou em 12/2026 para LCI, LCA, CRI e CRA emitidas a partir de 2027, ainda sem sanção). Você escolhe em cada papel; nada muda sozinho.
 - **Plano de aportes:** escolha a % desejada de cada classe e o Nexo divide o próximo aporte pelo que está abaixo da meta, só comprando. Mostra também quanto o aporte mensal vira em 1, 5, 10 e 20 anos, com o rendimento que você definir.
+- **Carteira e bancos:** os investimentos que os bancos conectados informam (Open Finance), lado a lado com a carteira: o que bate, o que tem quantidade ou valor diferente, o que está só no banco e o que está só no Nexo. Cada posição entra, é ligada a um investimento ou fica de fora por escolha sua, e nenhuma conta muda de saldo.
 - **Investimento que conta para um objetivo:** a reserva no CDB soma no progresso da meta.
 ### Planejar
 - **Dividir a sobra:** quanto sobra por mês pelas recorrentes e pelo gasto do dia a dia, e quanto vai para cada objetivo.
@@ -39,6 +40,7 @@
 - `get_overview` (panorama numa chamada), `check_balances` ("no banco está X"), `run_batch` (vários pedidos com um sim), `compare_purchase` (à vista, parcelado, financiado ou consórcio), `get_yearly_revenue` (teto do MEI) e `plan_contribution` (divide o aporte pelas metas).
 - **Roteiros prontos** no menu do Claude: como estou, conferir com o banco, revisar sugestões, fechar o mês, dividir a sobra, rever assinaturas, posso comprar e lançar um print.
 - Configurações novas: `leftoverPlan`, `goalInvestments`, `meiProfile`, `accountChecks` e `allocationTargets`.
+- `compare_bank_investments` (carteira × posições dos bancos) e `decide_bank_investment` (liga uma posição a um investimento ou deixa de acompanhar).
 - `undo_request` também cancela um pedido que ainda espera na fila.
 - `pay_card_invoice` aceita `closing_date`; `get_recurring` aceita `month`; recorrentes aceitam `foreign` e `next_only`; investimentos aceitam `yield`.
 ### Banco de dados

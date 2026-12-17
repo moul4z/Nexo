@@ -12,6 +12,7 @@ import '../investments/investment_quotes.dart';
 import '../investments/foreign_quotes.dart';
 import '../models/models.dart' show SavingsGoal;
 import '../providers/app_provider.dart';
+import 'bank_positions_screen.dart';
 import 'contribution_screen.dart';
 import '../theme/app_theme.dart';
 import '../utils/finance_input.dart';
@@ -219,6 +220,12 @@ class _InvestmentsScreenState extends State<InvestmentsScreen> {
                 tooltip: 'Mais ações',
                 onSelected: (run) => run(),
                 itemBuilder: (_) => [
+                      PopupMenuItem(
+                          value: () => Navigator.push(
+                              context,
+                              NexoRoute(
+                                  builder: (_) => const BankPositionsScreen())),
+                          child: const Text('Comparar com os bancos')),
                       PopupMenuItem(
                           value: _importB3,
                           child: const Text('Importar negociações da B3')),

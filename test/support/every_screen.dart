@@ -16,6 +16,7 @@ import 'package:nexo/screens/add_transaction_screen.dart';
 import 'package:nexo/screens/assets_screen.dart';
 import 'package:nexo/screens/backup_screen.dart';
 import 'package:nexo/screens/balance_check_screen.dart';
+import 'package:nexo/screens/bank_positions_screen.dart';
 import 'package:nexo/screens/card_invoice_screen.dart';
 import 'package:nexo/screens/categories_screen.dart';
 import 'package:nexo/screens/compare_purchase_screen.dart';
@@ -49,6 +50,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../../tool/demo_data.dart';
+import 'bank_positions_fake.dart';
 
 /// The demonstration data in a temporary database and every screen of the app,
 /// for the tests that look at the app as a whole.
@@ -86,6 +88,7 @@ Map<String, Widget Function(AppProvider)> get everyScreen => {
       'revisao': (_) => const MonthReviewScreen(),
       'patrimonio': (_) => const NetWorthScreen(),
       'conferir': (_) => const BalanceCheckScreen(),
+      'bancos': (_) => BankPositionsScreen(source: samplePositions()),
       'revisar': (_) => const NotificationInboxScreen(),
       'categorias': (_) => const CategoriesScreen(),
       'regras': (_) => const ImportRulesScreen(),

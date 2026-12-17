@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../database/db_helper.dart';
 import 'balance_check.dart';
+import 'bank_positions.dart';
 import '../sync/supabase_auth.dart';
 import '../sync/sync_config.dart';
 import 'diagnostics.dart';
@@ -81,7 +82,18 @@ abstract interface class PluggyRemote {
   Future<void> link(String accountId, String? nexoAccountId);
 }
 
-class SupabasePluggyRemote implements PluggyRemote {
+/// The investment positions of the connected banks. Apart from [PluggyRemote]
+/// because an older server does not have it.
+abstract interface class BankPositionSource {
+  Future<List<BankPosition>> positions();
+
+  /// What the position is: an investment of the Nexo, or not followed. Both
+  /// empty undoes the decision.
+  Future<void> decidePosition(String positionId,
+      {String? investmentId, bool ignored = false});
+}
+
+class SupabasePluggyRemote implements PluggyRemote, BankPositionSource {
   SupabasePluggyRemote(this.config, this.auth,
       {http.Client Function()? clientFactory})
       : _clientFactory = clientFactory ?? http.Client.new;
@@ -192,6 +204,25 @@ class SupabasePluggyRemote implements PluggyRemote {
   Future<void> link(String accountId, String? nexoAccountId) => _rpc(
       'nexo_pluggy_link_account',
       {'p_account_id': accountId, 'p_nexo_account_id': nexoAccountId});
+
+  @override
+  Future<List<BankPosition>> positions() async => [
+        for (final r
+            in (await _rpc('nexo_pluggy_positions', const {}) as List? ??
+                const []))
+          if (BankPosition.fromJson((r as Map).cast<String, dynamic>())
+              case final p?)
+            p
+      ];
+
+  @override
+  Future<void> decidePosition(String positionId,
+          {String? investmentId, bool ignored = false}) =>
+      _rpc('nexo_pluggy_decide_position', {
+        'p_position_id': positionId,
+        'p_nexo_investment_id': investmentId,
+        'p_ignored': ignored
+      });
 }
 
 /// Open Finance movements as reviewable suggestions in the same inbox as the

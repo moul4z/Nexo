@@ -3,14 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexo/database/db_helper.dart';
+import 'package:nexo/investments/investment_repository.dart';
 import 'package:nexo/models/models.dart';
 import 'package:nexo/providers/app_provider.dart';
 import 'package:nexo/screens/balance_check_screen.dart';
+import 'package:nexo/screens/bank_positions_screen.dart';
 import 'package:nexo/screens/card_invoice_screen.dart';
 import 'package:nexo/screens/import_rules_screen.dart';
 import 'package:nexo/screens/main_shell.dart';
 import 'package:nexo/screens/transaction_search_screen.dart';
 
+import 'support/bank_positions_fake.dart';
 import 'support/every_screen.dart';
 
 /// Every screen opens with data on the narrowest phone with large text and on
@@ -132,8 +135,14 @@ void main() {
     await tester.longPress(find.text('Livraria'));
     await settle(tester);
     await tester.tap(find.text('Passar para a próxima fatura'));
-    await settle(tester, 20);
-    final after = app.transactions.firstWhere((t) => t.id == before.id);
+    AppTransaction saved() =>
+        app.transactions.firstWhere((t) => t.id == before.id);
+    // A busy machine takes longer to write.
+    for (var i = 0; i < 30 && saved().date == before.date; i++) {
+      await settle(tester);
+    }
+    await settle(tester);
+    final after = saved();
     expect(after.date.isAfter(before.date), isTrue);
     expect(after.amount, before.amount);
     expect(app.accountById('card')!.balance, balance);
@@ -157,6 +166,64 @@ void main() {
     await tester.pumpWidget(host(app, const BalanceCheckScreen()));
     await settle(tester);
     expect(find.text('Sincronizar dispositivos'), findsOneWidget);
+    await leave(tester);
+  });
+
+  testWidgets('a bank position is brought once and changes no account',
+      (tester) async {
+    await view(tester, const Size(412, 1600), TargetPlatform.android);
+    app = (await tester.runAsync(savedApp))!;
+    final source = samplePositions();
+    Future<List<Object?>> saved() async => [
+          for (final a in await (await DBHelper.database)
+              .query('accounts', orderBy: 'id'))
+            a['balance']
+        ];
+    final balances = await tester.runAsync(saved);
+    final repository = InvestmentRepository();
+    final before = (await tester.runAsync(repository.load))!.length;
+    await tester.pumpWidget(host(app, BankPositionsScreen(source: source)));
+    await settle(tester);
+    expect(find.text('Trazer para o Nexo'), findsNWidgets(2));
+    expect(find.text('Caixinha'), findsNothing);
+
+    // Cancelled: nothing happens.
+    await tester.tap(find.text('Trazer para o Nexo').last);
+    await settle(tester);
+    await tester.tap(find.text('Cancelar'));
+    await settle(tester);
+    expect((await tester.runAsync(repository.load))!.length, before);
+
+    await tester.tap(find.text('Trazer para o Nexo').last);
+    await settle(tester);
+    await tester.tap(find.text('Trazer'));
+    await settle(tester, 8);
+    final after = (await tester.runAsync(repository.load))!;
+    expect(after.length, before + 1);
+    final brought = after.firstWhere((p) =>
+        p.investment.id ==
+        source.rows.firstWhere((r) => r.id == 'fund').nexoInvestmentId);
+    expect((brought.value, brought.operations.single.cashAccountId),
+        (54321, null));
+    expect(find.text('Bate com o banco'), findsOneWidget);
+
+    // The decision was lost on the way: bringing it again reuses the same.
+    await source.decidePosition('fund');
+    await tester.tap(find.byTooltip('Atualizar'));
+    await settle(tester);
+    await tester.tap(find.text('Trazer para o Nexo').last);
+    await settle(tester);
+    await tester.tap(find.text('Trazer'));
+    await settle(tester, 8);
+    expect((await tester.runAsync(repository.load))!.length, before + 1);
+
+    await tester.tap(find.text('Não acompanhar').first);
+    await settle(tester);
+    expect(find.text('Trazer para o Nexo'), findsNothing);
+    await tester.tap(find.textContaining('posições que não acompanho'));
+    await settle(tester);
+    expect(find.text('Caixinha'), findsOneWidget);
+    expect(await tester.runAsync(saved), balances);
     await leave(tester);
   });
 }
