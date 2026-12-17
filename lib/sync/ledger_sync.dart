@@ -357,6 +357,7 @@ class LedgerSync {
       } on SyncDeviceRevoked {
         return LedgerSyncStatus.deviceRevoked;
       }
+      await _dropDerivedConflicts();
       if ((await db.query('sync_conflicts', limit: 1)).isNotEmpty) {
         return LedgerSyncStatus.conflict;
       }
@@ -593,6 +594,18 @@ class LedgerSync {
         await txn.delete('sync_conflicts',
             where: 'operation_id = ?', whereArgs: [operationId]);
       });
+
+  /// What the app recalculates by itself asks nobody: a device that was
+  /// closed for weeks opens with old numbers, and the version of the others
+  /// is already the newer one. The next load recalculates it.
+  static const derivedKinds = {'goal.emergency_target'};
+
+  Future<void> _dropDerivedConflicts() async {
+    for (final c in await conflicts()) {
+      if (derivedKinds.contains(c.operation.kind))
+        await discard(c.operation.id);
+    }
+  }
 
   /// Writes the local alternative again on top of the current data, as a new
   /// operation with current revisions. Only for effect-free entities.

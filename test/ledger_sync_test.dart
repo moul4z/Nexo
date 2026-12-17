@@ -258,6 +258,54 @@ void main() {
     expect(await balance('bank'), 880);
   });
 
+  test('a target the app recalculated with old numbers is not a conflict',
+      () async {
+    await use('phone');
+    await ledgerTransaction(
+        await DBHelper.database,
+        'goal.create',
+        (txn) => txn.insert(
+            'savings_goals',
+            SavingsGoal(
+                    id: 'reserve',
+                    name: 'Reserva',
+                    targetAmount: 1000,
+                    colorValue: 0xff00695c,
+                    currency: 'BRL')
+                .toMap()));
+    Future<void> target(double value, String kind) async => ledgerTransaction(
+        await DBHelper.database,
+        kind,
+        (txn) => txn.update('savings_goals', {'target_amount': value},
+            where: "id = 'reserve'"));
+    Future<double> saved() async => ((await (await DBHelper.database)
+                .query('savings_goals', where: "id = 'reserve'"))
+            .single['target_amount'] as num)
+        .toDouble();
+    await sync('phone');
+    await sync('pc');
+    await use('phone');
+    await target(3000, 'goal.emergency_target');
+    await sync('phone');
+
+    await use('pc');
+    expect(await saved(), 1000, reason: 'weeks behind');
+    await target(1200, 'goal.emergency_target');
+    expect(await sync('pc'), isNot(LedgerSyncStatus.conflict));
+    expect(await saved(), 3000);
+    final engine = LedgerSync(await DBHelper.database, network);
+    expect(await engine.conflicts(), isEmpty);
+    await converged();
+
+    // A target the person typed still asks.
+    await use('phone');
+    await target(4000, 'goal.update');
+    await sync('phone');
+    await use('pc');
+    await target(5000, 'goal.update');
+    expect(await sync('pc'), LedgerSyncStatus.conflict);
+  });
+
   test('a rejection followed by a network failure never stalls the queue',
       () async {
     // The server refuses an edit and the pull that would explain it fails.
