@@ -97,7 +97,7 @@ const appWriteActions = <String, List<String>>{
   'asset.update': ['update_asset'],
   'asset.delete': ['delete_asset'],
   'wishlist.insert': ['add_wishlist_item'],
-  'wishlist.update': ['update_wishlist_item'],
+  'wishlist.update': ['update_wishlist_item', 'record_wish_prices'],
   'wishlist.delete': ['delete_wishlist_item'],
   // Automatic category rules
   'import_rule.save': ['save_import_rule'],

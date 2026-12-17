@@ -1082,6 +1082,39 @@ await test('compare_purchase: installment, total and cost of each way to pay', a
   await assert.rejects(pact(q, 'compare_purchase', { price: 100, options: [{ kind: 'cash', months: 10 }] }), /não vale/);
 });
 
+const { readWish, decodeWish, wishTotal } = await import('../supabase/functions/nexo-mcp/wish.ts');
+await test('wishlist research: shared cases, prices recorded and refused', async () => {
+  const { minBuildFor } = await import('../supabase/functions/nexo-mcp/queue.ts');
+  const data = JSON.parse(await readFile(new URL('../test/fixtures/wish_cases.json', import.meta.url), 'utf8'));
+  for (const c of data.cases) {
+    const r = readWish(decodeWish(JSON.stringify(c.research)), c.target, data.today);
+    const got = { state: r.state };
+    if (r.best) got.best = wishTotal(r.best);
+    if (r.lowest) got.lowest = wishTotal(r.lowest);
+    if (r.usual !== undefined) got.usual = r.usual;
+    if (r.days_left !== undefined) got.days_left = r.days_left;
+    assert.deepEqual(got, c.expected, c.name);
+  }
+  const q = queue();
+  const l = { ...everything, wishlist: [{ ...everything.wishlist[0], research_json: JSON.stringify({ must: 'microfone bom', prices: [{ id: 'p1', d: today, s: 'Loja A', p: 50000, f: 1000, u: 'https://loja.exemplo' }] }) }] };
+  const [w] = (await act(q, 'get_wishlist', {}, l)).wishlist;
+  assert.deepEqual([w.state, w.best_now.total, w.must_have, w.prices_total], ['target', 510, 'microfone bom', 1]);
+  await act(q, 'record_wish_prices', { id: 'w1', prices: [{ store: 'Loja B', price: 480.5, shipping: 10, coupon: 20, url: 'https://b.exemplo/x' }], remove: ['p1'] }, l);
+  const sent = q.items.at(-1);
+  assert.deepEqual([sent.kind, sent.args.prices[0], sent.args.remove], ['wishlist.prices', { d: today, s: 'Loja B', p: 48050, f: 1000, c: 2000, u: 'https://b.exemplo/x' }, ['p1']]);
+  assert.equal(minBuildFor(sent.kind, sent.args), 64);
+  for (const bad of [
+    { id: 'w1' }, { id: 'w1', remove: ['x'] }, { id: 'w1', prices: [{ store: 'B', price: 10, coupon: 10 }] },
+    { id: 'w1', prices: [{ store: 'B', price: 10, url: 'javascript:1' }] }, { id: 'w1', prices: [{ store: 'B', price: 10, seen_on: '2999-01-01' }] },
+  ]) await assert.rejects(act(q, 'record_wish_prices', bad, l), JSON.stringify(bad));
+  await act(q, 'add_wishlist_item', { name: 'Mesa', deadline: '2026-12-30', must_have: 'ajuste de altura' }, l);
+  assert.equal(minBuildFor('wishlist.add', q.items.at(-1).args), 64);
+  assert.ok(!('price_cents' in q.items.at(-1).args));
+  await act(q, 'update_wishlist_item', { id: 'w1', deadline: null, must_have: '' }, l);
+  assert.deepEqual(q.items.at(-1).args, { id: 'w1', must_have: '', deadline: null });
+  assert.equal(minBuildFor('wishlist.update', { id: 'w1', purchased: true }), null);
+});
+
 const { meiCeiling, optionCost } = await import('../supabase/functions/nexo-mcp/task_actions.ts');
 await test('shared cases: ways to pay and the MEI ceiling', async () => {
   const url = new URL('../test/fixtures/purchase_cases.json', import.meta.url);

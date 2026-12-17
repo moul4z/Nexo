@@ -505,6 +505,23 @@ void main() {
       await more.handle('wu', 'wishlist.update',
           {'id': app.wishlist.single.id, 'purchased': true});
       expect(app.wishlist.single.isPurchased, isTrue);
+      final wish = app.wishlist.single;
+      final reply = await more.handle('wp', 'wishlist.prices', {
+        'id': wish.id,
+        'prices': [
+          {'d': '2026-10-20', 's': 'Loja Exemplo', 'p': 1000, 'f': 200}
+        ]
+      });
+      expect(reply!['message'], contains('1 preço registrado'));
+      expect(app.wishlist.single.research.prices.single.total, 1200);
+      expect(app.wishlist.single.research.prices.single.byClaude, isTrue);
+      await more.handle('wn', 'wishlist.update',
+          {'id': wish.id, 'deadline': '2026-12-30', 'must_have': 'cabo'});
+      expect(app.wishlist.single.research.deadline, DateTime(2026, 12, 30));
+      expect(app.wishlist.single.research.prices, hasLength(1));
+      await more
+          .handle('wx', 'wishlist.update', {'id': wish.id, 'deadline': null});
+      expect(app.wishlist.single.research.deadline, isNull);
       await more
           .handle('wd', 'wishlist.delete', {'id': app.wishlist.single.id});
       expect(app.wishlist, isEmpty);

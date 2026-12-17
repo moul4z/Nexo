@@ -25,7 +25,7 @@ class NewerDatabaseException implements Exception {
 
 class DBHelper {
   static Database? _db;
-  static const int _version = 32;
+  static const int _version = 33;
 
   /// Public accessor for the current DB/backup schema version, so UI code
   /// (e.g. the Backup screen) never has to hardcode a copy that can drift
@@ -584,6 +584,7 @@ class DBHelper {
     // Last: it copies every column the steps above may have just added.
     if (oldV < 31) await schema31(db);
     if (oldV < 32) await schema32(db);
+    if (oldV < 33) await schema33(db);
   }
 
   static Future<void> _ensureFinanceSchema(Database db) async {
@@ -875,6 +876,7 @@ class DBHelper {
     await schema30(db);
     await schema31(db); // the operations are born with the events
     await schema32(db);
+    await schema33(db);
     await _insertDefaults(db);
   }
 
@@ -928,6 +930,15 @@ class DBHelper {
       if (!columns.any((c) => c['name'] == column)) {
         await db.execute('ALTER TABLE $table ADD COLUMN $column TEXT');
       }
+    }
+  }
+
+  /// 1.21: only adds a column, synced: what was found about a wish (deadline,
+  /// what it must have, prices seen).
+  static Future<void> schema33(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(wishlist)');
+    if (!columns.any((c) => c['name'] == 'research_json')) {
+      await db.execute('ALTER TABLE wishlist ADD COLUMN research_json TEXT');
     }
   }
 

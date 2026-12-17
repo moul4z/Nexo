@@ -15,6 +15,7 @@ import 'loans_screen.dart';
 import 'month_review_screen.dart';
 import 'notification_inbox_screen.dart';
 import 'sync_settings_screen.dart';
+import 'wishlist_screen.dart';
 
 /// The card and the closing day of a `card:` route. An id may carry ':' of
 /// its own (accounts created by the assistant do), so only a date at the end
@@ -48,6 +49,8 @@ Widget? reminderScreen(String route, AppProvider app) {
       return const BudgetScreen();
     case 'goals':
       return const BudgetScreen();
+    case 'wishlist':
+      return const WishlistScreen();
     case 'investments':
       return const InvestmentsScreen();
     case 'lended':

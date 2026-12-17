@@ -84,6 +84,8 @@ const helpTopics = [
       'Em "Dividir a sobra" o Nexo soma as recorrentes que entram, tira as que saem e o gasto do dia a dia, e mostra o que sobra. Você escolhe a % de cada objetivo; o resto fica livre. É uma previsão: nada é movido sozinho.'),
   HelpTopic('Planejar', 'Como comparar à vista, parcelado e financiado?',
       'Em "Comparar compra", informe o preço e as condições de cada proposta. O Nexo mostra a parcela, o total pago, o custo acima do preço e quanto sobra por mês. Os juros são os que você informar.'),
+  HelpTopic('Planejar', 'Como a lista de desejos sabe se está barato?',
+      'Ela compara os preços que você ou o Claude registraram, já com frete e cupom. Com 4 preços em pelo menos 14 dias o Nexo diz se o de hoje está perto do menor, no de costume ou acima. Ele não entra nas lojas sozinho: peça ao Claude para pesquisar, ou anote o que achar.'),
   HelpTopic('Planejar', 'Como funciona o plano de aportes?',
       'Você escolhe a % desejada de cada classe e quanto vai aportar. O aporte vai para o que está abaixo da meta, sem vender nada. É uma conta com as suas metas, não uma recomendação.'),
   HelpTopic('Planejar', 'O que significa "conferida até" numa conta?',

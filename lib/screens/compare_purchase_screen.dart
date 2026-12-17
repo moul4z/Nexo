@@ -10,7 +10,10 @@ import '../widgets/nexo_ui.dart';
 /// Ways to pay for something big, side by side: what each one costs and what
 /// the month looks like with it. Nothing is recorded.
 class ComparePurchaseScreen extends StatefulWidget {
-  const ComparePurchaseScreen({super.key});
+  const ComparePurchaseScreen({super.key, this.price});
+
+  /// Starts with this price typed.
+  final double? price;
   @override
   State<ComparePurchaseScreen> createState() => _ComparePurchaseScreenState();
 }
@@ -20,6 +23,14 @@ class _ComparePurchaseScreenState extends State<ComparePurchaseScreen> {
       _monthly = TextEditingController(),
       _yearly = TextEditingController();
   final _options = <PurchaseOption>[const PurchaseOption('cash')];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.price case final price?) {
+      _price.text = price.toStringAsFixed(2).replaceAll('.', ',');
+    }
+  }
 
   @override
   void dispose() {

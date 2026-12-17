@@ -7,6 +7,7 @@ import { cents, day, isCalendarDay, type Ledger, money, num, type Row, text } fr
 import { balanceCents, ToolInputError, type ToolDefinition } from "./tools.ts";
 import { cardInvoices } from "./invoices.ts";
 import { countryOf, FX_SCALE, position } from "./portfolio.ts";
+import { decodeWish, readWish, type WishPrice, wishReading, wishTotal } from "./wish.ts";
 
 const currencyField = {
   type: "string", enum: ["BRL", "USD"],
@@ -40,6 +41,10 @@ const idField = { type: "string" };
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
   type: "object", properties, required, additionalProperties: false,
 });
+const wishFields = {
+  deadline: { ...dateField, description: "Comprar até (AAAA-MM-DD)" },
+  must_have: { type: "string", maxLength: 200, description: "O que precisa ter; o que não tiver não serve" },
+};
 const accountTypes = ["bank", "cash", "savings", "wallet", "broker", "credit", "debit"];
 
 export const readOnlyAll = new Set(["get_card_invoices", "get_investments", "get_loans", "get_lended", "get_assets", "get_wishlist"]);
@@ -203,19 +208,47 @@ export const allActions: (ToolDefinition & { destructive?: boolean })[] = [
     inputSchema: obj({ id: idField }, ["id"]),
   },
   {
-    name: "get_wishlist", title: "Lista de desejos", description: "Itens que você quer comprar, com preço e prioridade.",
+    name: "get_wishlist", title: "Lista de desejos",
+    description:
+      "Itens que a pessoa quer comprar: preço alvo, prazo, o que precisa ter, os preços já vistos (com loja, frete, cupom e link), o " +
+      "menor preço já visto e a leitura de hoje (chegou no alvo, perto do menor, acima do costume). Leia antes de pesquisar: não " +
+      "mostre de novo o que já está em prices. Para o melhor dia e o cartão, use get_overview.",
     inputSchema: obj({}),
   },
   {
     name: "add_wishlist_item", title: "Novo desejo", description: "Adiciona um item à lista de desejos.",
     inputSchema: obj({
+      ...wishFields,
       name: { type: "string", minLength: 1, maxLength: 80 }, price: amountField,
       priority: { type: "string", enum: ["low", "medium", "high"] }, notes: { type: "string", maxLength: 200 },
-    }, ["name", "price"]),
+    }, ["name"]),
   },
   {
-    name: "update_wishlist_item", title: "Alterar desejo", description: "Muda nome, preço, prioridade ou marca como comprado.",
+    name: "record_wish_prices", title: "Registrar preços vistos",
+    description:
+      "Grava os preços achados para um desejo, para montar o histórico e avisar quando chegar no alvo. Só registre o que você abriu e " +
+      "conferiu hoje na página da loja: preço, frete para a pessoa e cupom que funciona. Nunca estime. Sem novidade, não registre de novo. " +
+      "remove apaga preços errados pelo id.",
     inputSchema: obj({
+      id: idField,
+      prices: {
+        type: "array", maxItems: 20,
+        items: obj({
+          store: { type: "string", minLength: 1, maxLength: 60 }, price: { ...amountField, description: "Preço do produto, sem frete" },
+          shipping: { type: "number", minimum: 0, maximum: 1000000 },
+          coupon: { type: "number", minimum: 0, maximum: 1000000, description: "Quanto o cupom desconta, em reais" },
+          model: { type: "string", maxLength: 80, description: "Modelo, cor ou vendedor" },
+          url: { type: "string", maxLength: 500 }, seen_on: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Padrão: hoje" },
+        }, ["store", "price"]),
+      },
+      remove: { type: "array", maxItems: 120, items: { type: "string", maxLength: 100 } },
+    }, ["id"]),
+  },
+  {
+    name: "update_wishlist_item", title: "Alterar desejo", description: "Muda nome, preço alvo, prazo, o que precisa ter, observação, prioridade ou marca como comprado.",
+    inputSchema: obj({
+      ...wishFields, notes: { type: "string", maxLength: 200 },
+      deadline: { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Comprar até. null tira o prazo" },
       id: idField, name: { type: "string", minLength: 1, maxLength: 80 }, price: amountField,
       priority: { type: "string", enum: ["low", "medium", "high"] }, purchased: { type: "boolean" },
     }, ["id"]),
@@ -282,6 +315,15 @@ function account(l: Ledger, id: string | undefined, noCredit = false) {
   if (!a) throw new ToolInputError("Conta não encontrada. Use get_accounts.");
   if (noCredit && text(a.type) === "credit") throw new ToolInputError("Use uma conta, não um cartão de crédito.");
   return a;
+}
+/// The deadline and what it must have. [edit]: null or "" clears them.
+function wishArgs(args: Args, edit: boolean): { deadline?: string | null; must_have?: string } {
+  const out: { deadline?: string | null; must_have?: string } = {};
+  if (edit && args.deadline === null) out.deadline = null;
+  else if (args.deadline !== undefined) out.deadline = dateArg(args, "deadline");
+  if (edit && args.must_have === "") out.must_have = "";
+  else if (args.must_have !== undefined) out.must_have = str(args, "must_have", 200, false);
+  return out;
 }
 const pending = (id: string, what: string) => ({
   request_id: id,
@@ -662,31 +704,83 @@ export async function callAllAction(name: string, rawArgs: unknown, l: Ledger, t
     }
     case "get_wishlist": {
       only(args, []);
+      const shown = (p: WishPrice) => ({
+        id: p.id, total: money(wishTotal(p)), store: p.s, seen_on: p.d, price: money(p.p),
+        shipping: p.f ? money(p.f) : undefined, coupon: p.c ? money(p.c) : undefined, model: p.n, url: p.u,
+      });
       return {
-        wishlist: (l.wishlist ?? []).map((x) => ({
-          id: text(x.id), name: text(x.name), price: money(cents(num(x.target_price))),
-          priority: text(x.priority), purchased: x.is_purchased === 1,
-        })),
+        wishlist: (l.wishlist ?? []).map((x) => {
+          const target = cents(num(x.target_price)), research = decodeWish(x.research_json);
+          const r = readWish(research, target, today);
+          return {
+            id: text(x.id), name: text(x.name), price: target > 0 ? money(target) : null,
+            priority: text(x.priority), purchased: x.is_purchased === 1, notes: text(x.notes) || undefined,
+            deadline: research.deadline, days_left: r.days_left, must_have: research.must,
+            state: r.state, reading: wishReading[r.state],
+            best_now: r.best && shown(r.best), lowest_seen: r.lowest && shown(r.lowest),
+            usual_price: r.usual === undefined ? undefined : money(r.usual),
+            prices: research.prices.slice(-30).reverse().map(shown), prices_total: research.prices.length,
+          };
+        }),
+        note: "price é o alvo, com frete e cupom. Os preços valem para o dia em que foram vistos.",
       };
     }
     case "add_wishlist_item": {
-      only(args, ["name", "price", "priority", "notes"]);
+      only(args, ["name", "price", "priority", "notes", "deadline", "must_have"]);
+      const price = reais(args, "price", { required: false });
       const q = await enqueue("wishlist.add", {
-        name: str(args, "name", 80), price_cents: reais(args, "price"),
+        name: str(args, "name", 80), ...(price === undefined ? {} : { price_cents: price }),
         priority: oneOf(args, "priority", ["low", "medium", "high"], "medium"), notes: str(args, "notes", 200, false) ?? "",
+        ...wishArgs(args, false),
       });
       return pending(q.id, "Novo desejo");
     }
+    case "record_wish_prices": {
+      only(args, ["id", "prices", "remove"]);
+      const x = find(l.wishlist, args.id);
+      if (!x) throw new ToolInputError("Item não encontrado. Use get_wishlist.");
+      const list = args.prices ?? [], remove = args.remove ?? [];
+      if (!Array.isArray(list) || list.length > 20) throw new ToolInputError("prices: até 20 preços por vez.");
+      if (!Array.isArray(remove) || remove.length > 120 || remove.some((v) => typeof v !== "string")) throw new ToolInputError("remove: lista de ids de preço.");
+      if (!list.length && !remove.length) throw new ToolInputError("Informe prices ou remove.");
+      const known = new Set(decodeWish(x.research_json).prices.map((p) => p.id));
+      for (const id of remove) if (!known.has(id as string)) throw new ToolInputError(`Preço ${String(id).slice(0, 60)} não encontrado.`);
+      const prices = list.map((raw) => {
+        const p = raw as Args;
+        if (!p || typeof p !== "object" || Array.isArray(p)) throw new ToolInputError("Cada preço é um objeto com store e price.");
+        only(p, ["store", "price", "shipping", "coupon", "model", "url", "seen_on"]);
+        const seen = p.seen_on ?? today;
+        if (typeof seen !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(seen) || Number.isNaN(Date.parse(seen)) || seen > today) {
+          throw new ToolInputError("seen_on deve ser AAAA-MM-DD, até hoje.");
+        }
+        const extra = (key: string) => {
+          const v = p[key] ?? 0;
+          if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 1000000) throw new ToolInputError(`${key} deve ser um valor de 0 a 1.000.000.`);
+          return cents(v);
+        };
+        const url = str(p, "url", 500, false);
+        if (url && !/^https?:\/\/[^\s/]+/.test(url)) throw new ToolInputError("url deve começar com https://.");
+        const f = extra("shipping"), c = extra("coupon"), n = str(p, "model", 80, false), price = reais(p, "price")!;
+        if (c >= price + f) throw new ToolInputError("O cupom não pode cobrir a compra toda.");
+        return { d: seen, s: str(p, "store", 60), p: price, ...(f ? { f } : {}), ...(c ? { c } : {}), ...(url ? { u: url } : {}), ...(n ? { n } : {}) };
+      });
+      const q = await enqueue("wishlist.prices", { id: text(x.id), prices, ...(remove.length ? { remove } : {}) });
+      return pending(q.id, "Preços do desejo");
+    }
     case "update_wishlist_item": {
-      only(args, ["id", "name", "price", "priority", "purchased"]);
+      only(args, ["id", "name", "price", "priority", "purchased", "notes", "deadline", "must_have"]);
       const x = find(l.wishlist, args.id);
       if (!x) throw new ToolInputError("Item não encontrado. Use get_wishlist.");
       if (args.purchased !== undefined && typeof args.purchased !== "boolean") throw new ToolInputError("purchased deve ser verdadeiro ou falso.");
+      const extra = wishArgs(args, true);
       const body = changes(args, { id: text(x.id) }, [
         ["name", (a) => str(a, "name", 80, false)],
         ["price_cents", (a) => reais(a, "price", { required: false })],
         ["priority", (a) => (a.priority === undefined ? undefined : oneOf(a, "priority", ["low", "medium", "high"]))],
         ["purchased", (a) => a.purchased],
+        ["notes", (a) => a.notes === "" ? "" : str(a, "notes", 200, false)],
+        ["must_have", () => extra.must_have],
+        ["deadline", () => extra.deadline],
       ]);
       return pending((await enqueue("wishlist.update", body)).id, "Alteração do desejo");
     }

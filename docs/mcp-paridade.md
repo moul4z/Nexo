@@ -90,7 +90,7 @@ Legenda: **ok** cobre o que a tela faz, com os mesmos números e as mesmas regra
 | Emprestado e devido: alterar, excluir | update_lended, delete_lended | ok | conta corrigida pela diferença |
 | Pessoas | update_person, delete_person | ok | |
 | Bens | get_assets, add_asset, update_asset, delete_asset | ok | |
-| Desejos | get_wishlist, add_wishlist_item, update_wishlist_item, delete_wishlist_item | ok | |
+| Desejos | get_wishlist, add_wishlist_item, record_wish_prices, update_wishlist_item, delete_wishlist_item | ok | |
 | Para revisar: listar | list_suggestions | ok | |
 | Para revisar: confirmar com edição | confirm_suggestion | ok | conta, categoria, tipo, descrição, subcategoria, observação |
 | Para revisar: como transferência | confirm_suggestion_as_transfer | ok | |
@@ -284,7 +284,7 @@ apagada depois.
 | Investir | get_investment_summary, get_investments, add_investment, record_investment_operation, update_investment_price | parcial | sem retirar da carteira, apagar e vincular operação |
 | Empréstimos | get_loans, pay_loan_installment, skip_loan_installment | parcial | sem criar, alterar, excluir |
 | Emprestado | get_lended, add_lended, settle_lended | parcial | sem alterar, excluir, pessoas |
-| Bens, desejos | get_assets, add_asset, update_asset, delete_asset, get_wishlist, add_wishlist_item, update_wishlist_item, delete_wishlist_item | ok | |
+| Bens, desejos | get_assets, add_asset, update_asset, delete_asset, get_wishlist, add_wishlist_item, record_wish_prices, update_wishlist_item, delete_wishlist_item | ok | |
 | Para revisar | list_suggestions, confirm_suggestion, ignore_suggestions | parcial | sem transferência, sem subcategoria |
 | Regras de categoria | — | ausente | |
 | Dados do banco até quando | get_bank_sync_status | ok | |

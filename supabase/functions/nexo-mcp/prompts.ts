@@ -40,6 +40,13 @@ export const prompts: Prompt[] = [
     "Quero comprar o que está abaixo. Se faltar preço, entrada, prazo, juros ou custo de uso, pergunte de uma vez só. Use compare_purchase " +
     "e simulate_cash e diga se cabe, quanto custa a mais cada forma e o que sobra por mês. " + brief,
     ["compra", "O que é, quanto custa e as condições (opcional)"]),
+  prompt("pesquisar_desejos", "Pesquisar a lista de desejos", "Procura preço melhor para cada desejo e registra o que for novo",
+    "Use get_wishlist. Para cada item não comprado (os de prazo mais perto primeiro), pesquise na web o total com frete e cupom em várias " +
+    "lojas (Amazon, Mercado Livre, AliExpress, lojas grandes, Buscapé, Zoom, Pelando, Promobit). Só serve o que tem o que o item precisa ter; abra a página antes de " +
+    "confiar no preço. Registre com record_wish_prices só o que conferiu hoje. Responda só com o que for novo: o melhor preço, a loja, o " +
+    "link, quanto mudou e um veredito (comprar agora ou esperar, e por quê). Se um modelo um pouco mais caro valer a diferença, diga qual e " +
+    "por quê, uma vez só. Não repita opções que já estavam em prices. Nunca compre nada. " + brief,
+    ["item", "Um item só (opcional)"]),
   prompt("lancar_print", "Lançar um print", "Lê um extrato ou uma lista e lança tudo de uma vez",
     "Vou mandar um print ou uma lista. Leia os itens, rode add_transactions com dry_run, mostre a lista com categoria e conta e avise dos " +
     "possíveis repetidos. Grave só depois do meu sim. " + brief),

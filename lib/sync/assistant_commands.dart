@@ -302,6 +302,7 @@ class AssistantCommands {
     'investment.operation', 'investment.price', 'loan.pay', 'loan.skip',
     'lended.add', 'lended.settle', 'asset.add', 'asset.update',
     'asset.delete', 'wishlist.add', 'wishlist.update', 'wishlist.delete',
+    'wishlist.prices',
     ...AssistantParityCommands.kinds, 'request.undo',
   ];
 

@@ -38,6 +38,7 @@ class FinancialReminders {
     'limit': true,
     'people': true,
     'maturity': true,
+    'wishes': true,
     'weekly': true,
     'amounts': true,
     'weeklyTime': '22:00',
@@ -86,6 +87,7 @@ class FinancialReminders {
         'loans',
         'bank_connections',
         'claude_history',
+        'wishlist',
       ].any(payload.startsWith);
 
   Future<Map<String, dynamic>> preferences() async {
@@ -234,6 +236,8 @@ class FinancialReminders {
                 style: style),
           ],
           ...ReminderPlanner.maturities(deposits, style),
+          if (prefs['wishes'] == true)
+            ...ReminderPlanner.wishes(app.wishlist, style),
         ]);
   }
 

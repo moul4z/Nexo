@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.21.0] - 2026-12-17
+
+- **Lista de desejos que guarda a pesquisa:** cada item tem preço alvo, prazo, o que precisa ter e os preços vistos em cada loja, com frete, cupom e link. O Nexo diz se o preço de hoje está no alvo, perto do menor já visto, no de costume ou acima dele, e só opina quando há histórico suficiente.
+- **Melhor dia para pagar:** se a compra cabe na sobra do mês, em qual cartão cabe, quando ela vence comprando hoje e a partir de que dia cai na fatura seguinte.
+- **Avisos dos desejos:** quando o preço chega no alvo e quando o prazo está acabando.
+- **Claude pesquisa e registra:** `record_wish_prices` e o roteiro "Pesquisar a lista de desejos", que mostra só o que é novo.
+
 ## [1.20.1] - 2026-12-17
 ### Notificações
 - **Dizem o que é:** nome, valor, conta e data em cada aviso ("Fatura Cartão vence amanhã", "R$ X a pagar"), e tocar abre a tela certa. Com os saldos ocultos no app, os valores não aparecem; dá para desligar nomes e valores.

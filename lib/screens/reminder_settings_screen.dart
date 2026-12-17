@@ -226,6 +226,8 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
               _pref('people', 'Emprestado e empréstimos',
                   'Quem ficou de pagar e as parcelas com lembrete.'),
               _pref('maturity', 'Vencimento de renda fixa'),
+              _pref('wishes', 'Lista de desejos',
+                  'Quando o preço chega no alvo e quando o prazo está acabando.'),
               const SizedBox(height: 12),
               const NexoSectionTitle('Dinheiro entrando'),
               _pref('income', 'Receitas previstas',

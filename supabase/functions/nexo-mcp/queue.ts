@@ -19,8 +19,16 @@ export const RECURRING_BANK_BUILD = 61;
 /// the closing date (1.20.0+62). An older app would pay the last closed one.
 export const CARD_BUILD = 62;
 
+/// First build with the wishlist's research: prices seen, deadline and what
+/// it must have, and a target that may be missing (1.21.0+64).
+export const WISH_BUILD = 64;
+
 /// The minimum app build a request needs, or null when any version can.
 export function minBuildFor(kind: string, args: Record<string, unknown>): number | null {
+  if (kind === "wishlist.prices" || (kind === "wishlist.add" && !("price_cents" in args)) ||
+    (kind.startsWith("wishlist.") && ("deadline" in args || "must_have" in args || (kind === "wishlist.update" && "notes" in args)))) {
+    return WISH_BUILD;
+  }
   if ("yield" in args || (kind === "investment.operation" && args.brl_cents === undefined && args.quantity_micros === undefined)) return CARD_BUILD;
   if ((kind === "recurring.add" || kind === "recurring.edit") && ("foreign" in args || "next_only" in args)) return CARD_BUILD;
   if (kind === "invoice.pay" && "closing_date" in args) return CARD_BUILD;

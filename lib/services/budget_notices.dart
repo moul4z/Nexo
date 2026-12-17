@@ -7,6 +7,7 @@ import 'envelopes.dart';
 import 'financial_reminders.dart';
 import 'platform_capabilities.dart';
 import 'spendable.dart';
+import 'wish_research.dart';
 
 /// The income the spending types share: the one the person typed, or the
 /// fixed income of the cycle.
@@ -46,6 +47,30 @@ class BudgetNotice {
 abstract final class BudgetNotices {
   static const toldKey = 'nexo_budget_notices_v1';
   static const near = .8;
+
+  /// Wishes whose recent price is at the target and the lowest so far.
+  static List<BudgetNotice> wishes(
+      AppProvider app, DateTime now, ReminderStyle style) {
+    final out = <BudgetNotice>[];
+    for (final w in app.wishlist) {
+      if (w.isPurchased || w.targetPrice <= 0) continue;
+      final r = WishReading.of(w.research, (w.targetPrice * 100).round(), now);
+      final best = r.best;
+      if (r.state != WishState.target || best!.total > r.lowest!.total) {
+        continue;
+      }
+      final total = style.amount(best.total / 100, app.settings.currency);
+      out.add(BudgetNotice(
+          'wish:${w.id}:${best.total}',
+          100,
+          '${style.name(w.name, 'Um desejo')} chegou no preço alvo',
+          total == null
+              ? 'Toque para ver na lista de desejos.'
+              : '$total em ${best.store}, com frete e cupom. Visto em ${reminderDay(best.date)}.',
+          'wishlist'));
+    }
+    return out;
+  }
 
   static List<BudgetNotice> current(
       AppProvider app, DateTime now, ReminderStyle style) {
@@ -131,14 +156,19 @@ abstract final class BudgetNotices {
       Future<void> Function(int id, String title, String body, String route)?
           send}) async {
     if (send == null && !PlatformCapabilities.scheduledNotifications) return;
-    if (!app.settings.budgetAlertsEnabled || app.settings.currency.isEmpty) {
-      return;
-    }
+    if (app.settings.currency.isEmpty) return;
+    final wishesOn =
+        (await FinancialReminders.instance.preferences())['wishes'] == true;
+    if (!app.settings.budgetAlertsEnabled && !wishesOn) return;
     final clock = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getStringList(toldKey);
     final told = {...?saved};
-    final all = current(app, clock, await FinancialReminders.styleFor(app));
+    final style = await FinancialReminders.styleFor(app);
+    final all = [
+      if (app.settings.budgetAlertsEnabled) ...current(app, clock, style),
+      if (wishesOn) ...wishes(app, clock, style),
+    ];
     // Goals reached before the notices existed are not news.
     if (saved == null) {
       told.addAll([
@@ -154,9 +184,10 @@ abstract final class BudgetNotices {
         toldKey, list.length > 300 ? list.sublist(list.length - 300) : list);
     if (news.isEmpty) return;
     final single = news.length == 1 ? news.single : null;
-    final title = single?.title ?? '${news.length} limites para acompanhar';
+    final title = single?.title ?? '${news.length} avisos para ver';
     final body = single?.body ?? noticeLines([for (final n in news) n.title]);
-    final route = single?.route ?? 'budget';
+    final routes = {for (final n in news) n.route};
+    final route = routes.length == 1 ? routes.single : 'budget';
     final id = 7200 + (news.first.key.hashCode & 0x3f);
     if (send != null) return send(id, title, body, route);
     await FinancialReminders.instance.plugin.show(

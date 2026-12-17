@@ -5,6 +5,8 @@ import '../investments/investment_repository.dart';
 import '../models/models.dart';
 import '../providers/app_provider.dart';
 import '../services/loan_ledger.dart';
+import '../services/wish_research.dart';
+import '../utils/finance_input.dart';
 
 /// Assistant requests for the rest of the app: accounts and balance
 /// adjustments, categories, goals, investments, loans, money lent, assets and
@@ -312,9 +314,13 @@ class AssistantMoreCommands {
         await app.addWishlist(WishlistItem(
             id: id,
             name: (a['name'] as String).trim(),
-            targetPrice: _reais(a['price_cents']),
+            targetPrice:
+                a['price_cents'] == null ? 0 : _reais(a['price_cents']),
             priority: a['priority'] as String? ?? 'medium',
-            notes: a['notes'] as String? ?? ''));
+            notes: a['notes'] as String? ?? '',
+            research: WishResearch(
+                deadline: DateTime.tryParse('${a['deadline'] ?? ''}'),
+                must: (a['must_have'] as String? ?? '').trim())));
         return {'wishlist_id': id, 'message': 'Adicionado à lista.'};
       case 'wishlist.update':
         final w = app.wishlist.where((w) => w.id == a['id']).firstOrNull ??
@@ -324,8 +330,39 @@ class AssistantMoreCommands {
             targetPrice:
                 a['price_cents'] == null ? null : _reais(a['price_cents']),
             priority: a['priority'] as String?,
-            isPurchased: a['purchased'] as bool?));
+            notes: a['notes'] as String?,
+            isPurchased: a['purchased'] as bool?,
+            research: w.research.copyWith(
+                deadline: DateTime.tryParse('${a['deadline'] ?? ''}'),
+                clearDeadline:
+                    a.containsKey('deadline') && a['deadline'] == null,
+                must: (a['must_have'] as String?)?.trim())));
         return {'wishlist_id': w.id, 'message': 'Item alterado.'};
+      case 'wishlist.prices':
+        final w = app.wishlist.where((w) => w.id == a['id']).firstOrNull ??
+            (throw StateError('O item não existe mais.'));
+        final target = (w.targetPrice * 100).round();
+        final found = [
+          for (final (i, raw) in ((a['prices'] as List?) ?? const []).indexed)
+            if (WishPrice.fromJson(
+                    {...raw as Map, 'id': '$commandId:$i', 'a': 1})
+                case final price?)
+              price
+        ];
+        final research = w.research
+            .remove(((a['remove'] as List?) ?? const []).cast<String>())
+            .record(found);
+        await app.updateWishlist(w.copyWith(research: research));
+        final reading = WishReading.of(research, target, DateTime.now());
+        return {
+          'wishlist_id': w.id,
+          'state': reading.state.name,
+          'message': found.isEmpty
+              ? 'Preços removidos.'
+              : reading.state == WishState.target
+                  ? '${w.name}: chegou no preço alvo em ${reading.best!.store}.'
+                  : '${ptCount(found.length, 'preço registrado', 'preços registrados')} em ${w.name}.',
+        };
       case 'wishlist.delete':
         final id = a['id'] as String;
         if (!app.wishlist.any((w) => w.id == id)) {

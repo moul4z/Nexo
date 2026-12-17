@@ -1,6 +1,7 @@
 // lib/models/models.dart
 import 'dart:convert';
 
+import '../services/wish_research.dart';
 import 'foreign_income.dart';
 
 export 'foreign_income.dart';
@@ -593,6 +594,9 @@ class WishlistItem {
   String notes;
   DateTime createdAt;
 
+  /// Deadline, what it must have and the prices seen in the stores.
+  WishResearch research;
+
   WishlistItem({
     required this.id,
     required this.name,
@@ -601,12 +605,14 @@ class WishlistItem {
     this.isPurchased = false,
     this.notes = '',
     DateTime? createdAt,
+    this.research = const WishResearch(),
   }) : createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toMap() => {
         'id': id,
         'name': name,
         'target_price': targetPrice,
+        'research_json': research.encode(),
         'priority': priority,
         'is_purchased': isPurchased ? 1 : 0,
         'notes': notes,
@@ -618,6 +624,7 @@ class WishlistItem {
         name: (m['name'] as String?) ?? '',
         targetPrice: (m['target_price'] as num?)?.toDouble() ?? 0.0,
         priority: (m['priority'] as String?) ?? 'low',
+        research: WishResearch.decode(m['research_json']),
         isPurchased: (m['is_purchased'] as int? ?? 0) == 1,
         notes: (m['notes'] as String?) ?? '',
         createdAt: m['created_at'] != null
@@ -631,9 +638,11 @@ class WishlistItem {
     String? priority,
     bool? isPurchased,
     String? notes,
+    WishResearch? research,
   }) =>
       WishlistItem(
         id: id,
+        research: research ?? this.research,
         name: name ?? this.name,
         targetPrice: targetPrice ?? this.targetPrice,
         priority: priority ?? this.priority,

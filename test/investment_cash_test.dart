@@ -206,7 +206,7 @@ void main() {
     await DBHelper.close();
     // 29 and 30 only add columns for the reconciliation (1.18, 1.19); 31
     // rebuilds the operations last, with every column added above.
-    expect(await (await DBHelper.database).getVersion(), 32);
+    expect(await (await DBHelper.database).getVersion(), 33);
     // v28 brings the currency back with reais for every old row.
     final upgraded = (await repo.load()).single;
     expect(upgraded.investment.currency, 'BRL');

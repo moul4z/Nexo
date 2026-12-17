@@ -396,6 +396,27 @@ class ReminderPlanner {
 
   /// Weekly closing: the next Sundays at the chosen time (22:00 default).
   /// The text carries no amount; the review is computed on tap, locally.
+  /// The last days to buy something with a deadline.
+  static List<ReminderPlan> wishes(
+          List<WishlistItem> wishlist, ReminderStyle style) =>
+      [
+        for (final w in wishlist)
+          if (!w.isPurchased && w.research.deadline != null)
+            for (final left in const [3, 0])
+              ReminderPlan(
+                  'wish:${w.id}:${_iso(w.research.deadline!)}:$left',
+                  left == 0
+                      ? '${style.name(w.name, 'Um desejo')}: o prazo é hoje'
+                      : '${style.name(w.name, 'Um desejo')}: faltam $left dias',
+                  'Veja o melhor preço encontrado na lista de desejos.',
+                  DateTime(
+                      w.research.deadline!.year,
+                      w.research.deadline!.month,
+                      w.research.deadline!.day - left,
+                      9),
+                  route: 'wishlist')
+      ];
+
   static List<ReminderPlan> weekly(Map<String, dynamic> prefs, DateTime now) {
     final time = '${prefs['weeklyTime'] ?? '22:00'}'.split(':');
     final hour = (int.tryParse(time.first) ?? 22).clamp(0, 23);

@@ -756,18 +756,20 @@ void main() {
     expect([p.investment.earns, p.investment.priceSource], [null, 'manual']);
   });
 
-  test('schema 32 only adds columns, and the new ones sync', () async {
+  test('schemas 32 and 33 only add columns, and the new ones sync', () async {
     final db = await DBHelper.database;
     for (final (table, column) in [
       ('recurring_payments', 'foreign_json'),
       ('recurring_payments', 'override_json'),
-      ('investments', 'yield_json')
+      ('investments', 'yield_json'),
+      ('wishlist', 'research_json')
     ]) {
       final names = (await db.rawQuery('PRAGMA table_info($table)'))
           .map((c) => c['name']);
       expect(names.where((n) => n == column).length, 1);
     }
     await DBHelper.schema32(db); // a second run changes nothing
+    await DBHelper.schema33(db);
   });
 
   test('loans, money lent, people and category rules', () async {

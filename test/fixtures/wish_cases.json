@@ -1,0 +1,30 @@
+{
+ "comment": "Leitura do preço de um desejo, em centavos. test/wishlist_research_test.dart e tool/test_nexo_mcp.mjs leem os mesmos casos. Valores fictícios.",
+ "today": "2026-12-17",
+ "cases": [
+  {"name": "sem preço", "target": 20000, "research": {}, "expected": {"state": "search"}},
+  {"name": "prazo sem preço", "target": 0, "research": {"deadline": "2026-12-20"}, "expected": {"state": "search", "days_left": 3}},
+  {"name": "preço velho", "target": 20000, "research": {"prices": [{"id": "a", "d": "2026-11-01", "s": "Loja A", "p": 15000}]},
+   "expected": {"state": "stale", "lowest": 15000}},
+  {"name": "frete tira do alvo", "target": 20000, "research": {"prices": [{"id": "a", "d": "2026-12-16", "s": "Loja A", "p": 19500, "f": 1500}]},
+   "expected": {"state": "learning", "best": 21000, "lowest": 21000}},
+  {"name": "cupom põe no alvo", "target": 20000, "research": {"prices": [{"id": "a", "d": "2026-12-16", "s": "Loja A", "p": 19500, "f": 1500, "c": 1000}]},
+   "expected": {"state": "target", "best": 20000, "lowest": 20000}},
+  {"name": "perto do menor", "target": 0, "research": {"prices": [
+    {"id": "a", "d": "2026-11-10", "s": "Loja A", "p": 30000}, {"id": "b", "d": "2026-11-20", "s": "Loja B", "p": 25000},
+    {"id": "c", "d": "2026-12-01", "s": "Loja A", "p": 29000}, {"id": "d", "d": "2026-12-15", "s": "Loja C", "p": 25700}]},
+   "expected": {"state": "low", "best": 25700, "lowest": 25000, "usual": 29000}},
+  {"name": "acima do costume", "target": 0, "research": {"prices": [
+    {"id": "a", "d": "2026-11-10", "s": "Loja A", "p": 20000}, {"id": "b", "d": "2026-11-20", "s": "Loja B", "p": 21000},
+    {"id": "c", "d": "2026-11-25", "s": "Loja A", "p": 22000}, {"id": "d", "d": "2026-12-15", "s": "Loja C", "p": 26000}]},
+   "expected": {"state": "high", "best": 26000, "lowest": 20000, "usual": 22000}},
+  {"name": "no costume", "target": 10000, "research": {"deadline": "2026-12-10", "prices": [
+    {"id": "a", "d": "2026-11-10", "s": "Loja A", "p": 20000}, {"id": "b", "d": "2026-11-20", "s": "Loja B", "p": 21500},
+    {"id": "c", "d": "2026-11-25", "s": "Loja A", "p": 22000}, {"id": "d", "d": "2026-12-15", "s": "Loja C", "p": 22000}]},
+   "expected": {"state": "normal", "best": 22000, "lowest": 20000, "usual": 22000, "days_left": -7}},
+  {"name": "muitos preços do mesmo dia não são histórico", "target": 0, "research": {"prices": [
+    {"id": "a", "d": "2026-12-15", "s": "Loja A", "p": 20000}, {"id": "b", "d": "2026-12-15", "s": "Loja B", "p": 21000},
+    {"id": "c", "d": "2026-12-15", "s": "Loja C", "p": 22000}, {"id": "d", "d": "2026-12-15", "s": "Loja D", "p": 26000}]},
+   "expected": {"state": "learning", "best": 20000, "lowest": 20000, "usual": 22000}}
+ ]
+}
