@@ -16,19 +16,28 @@ import 'month_review_screen.dart';
 import 'notification_inbox_screen.dart';
 import 'sync_settings_screen.dart';
 
+/// The card and the closing day of a `card:` route. An id may carry ':' of
+/// its own (accounts created by the assistant do), so only a date at the end
+/// is the closing day.
+(String, DateTime?)? cardOfRoute(String route) {
+  if (!route.startsWith('card:')) return null;
+  final rest = route.substring(5);
+  final end = RegExp(r':(\d{4}-\d{2}-\d{2})$').firstMatch(rest);
+  return end == null
+      ? (rest, null)
+      : (rest.substring(0, end.start), DateTime.tryParse(end[1]!));
+}
+
 /// The screen a notification opens, or null for an unknown route. What was
 /// deleted meanwhile falls back to the agenda.
 Widget? reminderScreen(String route, AppProvider app) {
   if (route.startsWith(BankNotices.inboxRoute)) {
     return NotificationInboxScreen(day: BankNotices.dayOf(route));
   }
-  if (route.startsWith('card:')) {
-    final parts = route.split(':');
-    final id = parts[1];
-    if (app.accountById(id) == null) return const AgendaScreen();
-    return CardInvoiceScreen(
-        cardId: id,
-        initialCycleEnd: parts.length > 2 ? DateTime.tryParse(parts[2]) : null);
+  final card = cardOfRoute(route);
+  if (card != null) {
+    if (app.accountById(card.$1) == null) return const AgendaScreen();
+    return CardInvoiceScreen(cardId: card.$1, initialCycleEnd: card.$2);
   }
   switch (route) {
     case weeklyReviewRoute:

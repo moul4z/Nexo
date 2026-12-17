@@ -2,6 +2,7 @@
 // amount here is fictitious.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexo/models/models.dart';
+import 'package:nexo/screens/reminder_routes.dart';
 import 'package:nexo/services/budget_notices.dart';
 import 'package:nexo/services/card_limit_alerts.dart';
 import 'package:nexo/services/cash_forecast.dart';
@@ -70,10 +71,10 @@ void main() {
         {...only, 'closing': true, 'invoice': true},
         now,
         style: style);
-    expect(plans[0].title, 'O cartão Cartão Dois fecha amanhã');
+    expect(plans[0].title, 'Cartão Dois fecha amanhã');
     expect(plans[0].body,
         'A fatura deve fechar em R\$ 640,00. Compra feita a partir de sáb, 05/09 já cai na próxima.');
-    expect(plans[1].title, 'O cartão Cartão Dois fechou a fatura');
+    expect(plans[1].title, 'Cartão Dois fechou a fatura');
     expect(plans[1].body, contains('com vencimento em sáb, 12/09'));
     expect(plans[2].title, 'Fatura Cartão Dois vence em 3 dias');
     expect(plans[2].body,
@@ -167,6 +168,16 @@ void main() {
         isNull);
   });
 
+  test('the notice of a card opens its invoice, whatever the id', () {
+    expect(cardOfRoute('agenda'), isNull);
+    expect(cardOfRoute('card:c1'), ('c1', null));
+    expect(cardOfRoute('card:c1:2026-09-04'), ('c1', DateTime(2026, 9, 4)));
+    expect(cardOfRoute('card:assistant-acc:ab-12:2026-09-04'),
+        ('assistant-acc:ab-12', DateTime(2026, 9, 4)));
+    expect(
+        cardOfRoute('card:assistant-acc:ab-12'), ('assistant-acc:ab-12', null));
+  });
+
   test('notices of the same moment arrive together', () {
     final plans = ReminderPlanner.build(
         of([
@@ -185,7 +196,7 @@ void main() {
         now,
         style: style);
     final day = plans.singleWhere((p) => p.at == DateTime(2026, 9, 5, 9));
-    expect(day.title, '3 avisos de sáb, 05/09');
+    expect(day.title, 'Gás vence hoje e mais 2');
     expect(day.body,
         '• Gás vence hoje: R\$ 50,00\n• Água vence hoje: R\$ 80,00\n• Rifa vence amanhã: R\$ 10,00');
     expect(day.urgent, isTrue);

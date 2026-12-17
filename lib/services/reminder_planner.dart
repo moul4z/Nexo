@@ -220,7 +220,11 @@ class ReminderPlanner {
     final total =
         invoice == null ? null : style.amount(invoice.amount, invoice.currency);
     final card = style.account(e.accountId);
-    final name = card == null ? 'Um cartão' : 'O cartão $card';
+    final name = card == null
+        ? 'Um cartão'
+        : card.toLowerCase().startsWith('cartão')
+            ? card
+            : 'O cartão $card';
     if (days > 0) {
       final title = '$name fecha ${_when(days)}';
       return (
@@ -375,7 +379,9 @@ class ReminderPlanner {
         else
           ReminderPlan(
               'moment:${at.toIso8601String()}',
-              '${all.length} avisos de ${reminderDay(at)}',
+              // The one that matters most names the notice.
+              '${(all.where((p) => p.urgent).firstOrNull ?? all.first).title}'
+                  ' e mais ${all.length - 1}',
               noticeLines([
                 for (final p in all)
                   if (p.urgent) p.line ?? p.title,
