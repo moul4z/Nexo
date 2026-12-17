@@ -282,6 +282,9 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen>
       paid = true;
     }, '${r.name}: paga com o valor do banco.');
     if (!paid || !mounted || r.amount <= 0) return;
+    // An estimate in another currency, or a change of this one only, is
+    // expected to differ.
+    if (r.foreign != null || r.nextOnly?.amount != null) return;
     if ((amount - r.amount).abs() / r.amount <= recurringPriceChange) return;
     final money = (double v) => formatAmount(v, 'BRL');
     final update = await showDialog<bool>(

@@ -11,7 +11,7 @@ import '../models/transaction_metadata.dart';
 import '../providers/app_provider.dart';
 import '../services/pluggy_inbox.dart';
 import '../services/billing_cycle.dart';
-import '../services/finance_rules.dart';
+import '../services/card_invoices.dart';
 import 'assistant_more_commands.dart';
 import 'assistant_parity_commands.dart';
 import 'assistant_settings.dart';
@@ -545,6 +545,10 @@ class AssistantCommands {
                 a['end_date'] == null ? null : _day(a['end_date'] as String?),
             recurringType: a['kind'] as String? ?? 'subscription',
             iofPercent: (a['iof_percent'] as num?)?.toDouble(),
+            foreign: a['foreign'] == null
+                ? null
+                : ForeignIncome.fromJson(
+                    Map<String, dynamic>.from(a['foreign'] as Map)),
             splitWith: a['split_with'] == null
                 ? null
                 : AppProvider.splitNames(
@@ -562,8 +566,10 @@ class AssistantCommands {
           _category(a['category_id']);
           next.categoryId = a['category_id'] as String;
         }
-        if (a['next_date'] != null)
+        if (a['next_date'] != null) {
           next.nextDate = _day(a['next_date'] as String?);
+          next.nextOnly = null; // it was about the old date
+        }
         if (a['end_date'] != null)
           next.endDate = _day(a['end_date'] as String?);
         await app.updateRecurring(next);
@@ -759,26 +765,18 @@ class AssistantCommands {
     final paidOn =
         a['date'] == null ? DateTime.now() : _day(a['date'] as String?);
     var cycle = BillingCycle.forDate(paidOn, card.statementDay, card.dueDay);
-    if (a['invoice'] != 'current') {
+    if (a['closing_date'] != null) {
+      cycle = BillingCycle.endingOn(
+          _day(a['closing_date'] as String?), card.statementDay, card.dueDay);
+    } else if (a['invoice'] != 'current') {
       cycle = BillingCycle.forDate(
           cycle.start.subtract(const Duration(days: 1)),
           card.statementDay,
           card.dueDay);
     }
-    final key = cycle.end.toIso8601String().substring(0, 10);
-    var owed = 0.0;
-    for (final tx in app.transactions) {
-      if (tx.accountId != card.id || !cycle.contains(tx.date)) continue;
-      final m = app.transactionMetadata[tx.id];
-      if (!FinanceRules.onInvoice(tx, m)) continue;
-      owed += tx.type == 'income' ? -tx.amount : tx.amount;
-    }
-    for (final p in await (await DBHelper.database).query(
-        'card_invoice_payments',
-        where: 'card_id = ? AND cycle_end = ?',
-        whereArgs: [card.id, key])) {
-      owed -= (p['amount'] as num).toDouble();
-    }
+    // With the older ones still open: the bank covers them first.
+    final owed = (await CardInvoices.load(await DBHelper.database, card))
+        .payable(cycle.end);
     final amount = a['amount_cents'] == null ? owed : _reais(a['amount_cents']);
     if (amount <= 0) {
       return {'message': 'Esta fatura não tem valor em aberto.'};

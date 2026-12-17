@@ -6,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../investments/fixed_income.dart';
 import '../investments/quote_refresh.dart';
 import '../providers/app_provider.dart';
 import '../services/desktop_profile.dart';
@@ -106,6 +107,14 @@ Future<void> bankPass(AppProvider provider, {required bool headless}) async {
     // itself, and in the morning what yesterday left, become notices.
     if (headless && state != null) {
       await BankNotices.afterPass(state, started: started);
+    }
+    // What the fixed income earned: the rates are fetched twice a day.
+    if (!headless || headlessLeft() > const Duration(seconds: 25)) {
+      try {
+        await FixedIncomeRefresh.run();
+      } catch (e) {
+        Diagnostics.note('renda fixa', e);
+      }
     }
     // The closing price of the day, once, after the B3 closes.
     if (headless && headlessLeft() > const Duration(seconds: 15)) {

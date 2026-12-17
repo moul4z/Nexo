@@ -175,6 +175,8 @@ void main() {
             amount: 75,
             currency: 'BRL')));
     await open(tester, app, const RecurringScreen());
+    await tester.tap(find.text('Despesas'));
+    await tester.pumpAndSettle();
     expect(find.text('Cronograma antigo'), findsNothing);
     await tester.tap(find.text('Próximos meses'));
     await tester.pumpAndSettle();

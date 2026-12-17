@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import 'package:fl_chart/fl_chart.dart';
+import '../investments/fixed_income.dart';
 import '../investments/quote_refresh.dart';
 import '../investments/cdi_benchmark.dart';
 import '../investments/investment_models.dart';
@@ -72,6 +73,22 @@ class _InvestmentsScreenState extends State<InvestmentsScreen> {
     _data = repository.load();
     InvestmentRepository.revision.addListener(_reload);
     _autoQuotes();
+    _earn();
+  }
+
+  bool _earning = false;
+
+  /// What the fixed income is worth today; writes only when it changed.
+  Future<void> _earn() async {
+    if (_earning) return;
+    _earning = true;
+    try {
+      await FixedIncomeRefresh.run(repository: repository);
+    } catch (_) {
+      // The last value stays, with its date.
+    } finally {
+      _earning = false;
+    }
   }
 
   @override
@@ -83,7 +100,10 @@ class _InvestmentsScreenState extends State<InvestmentsScreen> {
   @override
   void didUpdateWidget(covariant InvestmentsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) _autoQuotes();
+    if (widget.active && !oldWidget.active) {
+      _autoQuotes();
+      _earn();
+    }
   }
 
   void _reload() {
@@ -825,6 +845,7 @@ String _source(Investment i) => '${switch (i.priceSource) {
       'brapi' => 'brapi',
       'mercado' => 'Cotação dos EUA',
       'entrada' => 'Preço de entrada',
+      'rendimento' => 'Rendimento calculado',
       _ => 'Preço manual'
     }} · ${ptDate(i.priceAt.toLocal())}${i.foreign ? ' · US\$ 1 = ${_rate(i.fxMicros)}' : ''}';
 
@@ -1146,6 +1167,14 @@ class _InvestmentDetailState extends State<_InvestmentDetail> {
                                   const SizedBox(height: 16),
                                   _ForeignBreakdown(position: p),
                                 ],
+                                if (p.investment.earns != null &&
+                                    p.quantity > 0) ...[
+                                  const SizedBox(height: 16),
+                                  _YieldCard(
+                                      key: ValueKey(
+                                          '${p.investment.earns!.encode()}:${p.value}:${p.operations.length}'),
+                                      position: p),
+                                ],
                                 const SizedBox(height: 12),
                                 Text(_source(p.investment)),
                                 if (p.investment.canQuote) ...[
@@ -1348,6 +1377,174 @@ class _ForeignBreakdown extends StatelessWidget {
   }
 }
 
+/// A fixed income asset today: gross, what taking it out now would cost in
+/// tax, what would reach the account and what a business day brings.
+class _YieldCard extends StatefulWidget {
+  const _YieldCard({super.key, required this.position});
+  final InvestmentPosition position;
+  @override
+  State<_YieldCard> createState() => _YieldCardState();
+}
+
+class _YieldCardState extends State<_YieldCard> {
+  late final Future<FixedIncomeValue?> _value =
+      FixedIncomeRefresh.valueOf(widget.position);
+  @override
+  Widget build(BuildContext context) {
+    final y = widget.position.investment.earns!;
+    return AnalysisCard(
+        title: 'Rende ${y.label}',
+        child: FutureBuilder<FixedIncomeValue?>(
+            future: _value,
+            builder: (context, snapshot) {
+              final v = snapshot.data;
+              if (v == null) {
+                return Text(snapshot.connectionState == ConnectionState.done
+                    ? 'Sem a taxa do Banco Central agora. O último valor continua valendo.'
+                    : 'Calculando com a taxa do Banco Central…');
+              }
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AnalysisMetrics(values: [
+                      ('Rende por dia útil', _money(context, v.perDay)),
+                      ('Bruto hoje', _money(context, v.gross)),
+                      (
+                        y.taxFree
+                            ? 'Imposto de renda (isento)'
+                            : 'Imposto de renda',
+                        _money(context, v.incomeTax)
+                      ),
+                      if (v.iof > 0)
+                        ('IOF (até 30 dias)', _money(context, v.iof)),
+                      ('Líquido se resgatar hoje', _money(context, v.net)),
+                    ]),
+                    const SizedBox(height: 8),
+                    Text([
+                      'Estimativa com taxas publicadas até ${ptDate(v.until)}; o banco pode arredondar diferente.',
+                      if (y.maturity != null)
+                        'Vence em ${ptDate(y.maturity!)}.',
+                      if (!y.dailyLiquidity) 'Só resgata no vencimento.',
+                    ].join(' ')),
+                  ]);
+            }));
+  }
+}
+
+/// The fields of how a fixed income asset earns, in the new asset form and in
+/// "Editar dados".
+class _YieldDraft {
+  _YieldDraft([FixedYield? y])
+      : index = y?.index,
+        rate = TextEditingController(
+            text: y == null
+                ? ''
+                : '${y.rate}'
+                    .replaceAll(RegExp(r'\.0$'), '')
+                    .replaceAll('.', ',')),
+        maturity = y?.maturity,
+        taxFree = y?.taxFree ?? false,
+        dailyLiquidity = y?.dailyLiquidity ?? true;
+  String? index;
+  final TextEditingController rate;
+  DateTime? maturity;
+  bool taxFree, dailyLiquidity;
+
+  /// Null without an index; throws when the rate does not make sense.
+  FixedYield? build() {
+    if (index == null) return null;
+    final y = FixedYield(
+        index: index!,
+        rate: double.tryParse(rate.text.trim().replaceAll(',', '.')) ?? 0,
+        maturity: maturity,
+        taxFree: taxFree,
+        dailyLiquidity: dailyLiquidity);
+    y.validate();
+    return y;
+  }
+}
+
+class _YieldFields extends StatelessWidget {
+  const _YieldFields({required this.draft, required this.onChanged});
+  final _YieldDraft draft;
+  final VoidCallback onChanged;
+  @override
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DropdownButtonFormField<String?>(
+            initialValue: draft.index,
+            isExpanded: true,
+            decoration: const InputDecoration(
+                labelText: 'Como rende',
+                helperText: 'O Nexo calcula o valor todo dia.'),
+            items: [
+              const DropdownMenuItem(
+                  value: null, child: Text('Eu informo o valor')),
+              for (final e in FixedYield.indexes.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) {
+              draft.index = v;
+              if (v != null && v != 'pre' && draft.rate.text.isEmpty) {
+                draft.rate.text = '100';
+              }
+              onChanged();
+            }),
+        if (draft.index != null) ...[
+          TextField(
+              controller: draft.rate,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                  labelText: FixedYield.indexes[draft.index],
+                  helperText: draft.index == 'pre' ? 'Ex.: 13,5' : 'Ex.: 102')),
+          SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Isento de imposto'),
+              subtitle: const Text('LCI, LCA, CRI e CRA'),
+              value: draft.taxFree,
+              onChanged: (v) {
+                draft.taxFree = v;
+                onChanged();
+              }),
+          SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Posso resgatar a qualquer dia'),
+              value: draft.dailyLiquidity,
+              onChanged: (v) {
+                draft.dailyLiquidity = v;
+                onChanged();
+              }),
+          ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Vencimento (opcional)'),
+              subtitle: Text(draft.maturity == null
+                  ? 'Sem vencimento'
+                  : ptDate(draft.maturity!)),
+              trailing: draft.maturity == null
+                  ? const Icon(Icons.event_outlined)
+                  : IconButton(
+                      tooltip: 'Tirar o vencimento',
+                      onPressed: () {
+                        draft.maturity = null;
+                        onChanged();
+                      },
+                      icon: const Icon(Icons.close)),
+              onTap: () async {
+                final now = DateTime.now();
+                final picked = await showDatePicker(
+                    context: context,
+                    initialDate: draft.maturity ?? now,
+                    firstDate: DateTime(now.year - 10),
+                    lastDate: DateTime(now.year + 40));
+                if (picked == null) return;
+                draft.maturity = picked;
+                onChanged();
+              }),
+        ],
+      ]);
+}
+
 void _message(BuildContext context, String message) =>
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
@@ -1373,6 +1570,12 @@ class _OperationDialogState extends State<_OperationDialog> {
   DateTime date = DateTime.now();
   String? error;
   bool busy = false;
+  final earns = _YieldDraft();
+
+  /// Earns by itself: the units follow from the amount.
+  bool get yields => widget.position == null
+      ? assetClass == 'Renda fixa' && !foreign && earns.index != null
+      : widget.position!.investment.earns != null;
   bool get foreign => currency != 'BRL';
   String get symbol => currency == 'USD' ? 'US\$' : 'R\$';
   @override
@@ -1393,7 +1596,16 @@ class _OperationDialogState extends State<_OperationDialog> {
 
   @override
   void dispose() {
-    for (final c in [name, ticker, institution, quantity, amount, fx, tax]) {
+    for (final c in [
+      name,
+      ticker,
+      institution,
+      quantity,
+      amount,
+      fx,
+      tax,
+      earns.rate
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -1406,8 +1618,29 @@ class _OperationDialogState extends State<_OperationDialog> {
           'Escolha a conta movimentada ou informe que o valor já foi registrado.');
       return;
     }
-    final units = kind == 'income' ? 0 : parseInvestmentQuantity(quantity.text);
     final value = parseMoney(amount.text);
+    FixedYield? yieldOf;
+    int? units;
+    try {
+      if (widget.position == null && yields) yieldOf = earns.build();
+      units = kind == 'income'
+          ? 0
+          : !yields || quantity.text.trim().isNotEmpty
+              ? parseInvestmentQuantity(quantity.text)
+              : value == null || value <= 0
+                  ? null
+                  : widget.position == null
+                      ? (value * 100).round() * 10000
+                      : await InvestmentRepository().unitsFor(
+                          widget.position!.investment.id,
+                          kind,
+                          (value * 100).round(),
+                          date);
+    } on FormatException catch (e) {
+      if (mounted) setState(() => error = e.message);
+      return;
+    }
+    if (!mounted) return;
     final rate = foreign ? parseRate(fx.text) : 1.0;
     final withheld = foreign && kind == 'income' && tax.text.trim().isNotEmpty
         ? parseMoney(tax.text)
@@ -1461,10 +1694,18 @@ class _OperationDialogState extends State<_OperationDialog> {
                 priceAt: date,
                 priceSource: 'entrada',
                 currency: currency,
-                fxMicros: foreign ? (rate * fxScale).round() : fxScale),
+                fxMicros: foreign ? (rate * fxScale).round() : fxScale,
+                earns: yieldOf),
             op);
       } else {
         await repository.record(op);
+      }
+      if (yields) {
+        try {
+          await FixedIncomeRefresh.run(repository: repository);
+        } catch (_) {
+          // Saved; the value follows when the rate can be read.
+        }
       }
       if (mounted) await context.read<AppProvider>().refreshInvestmentCash();
       if (mounted) {
@@ -1543,6 +1784,9 @@ class _OperationDialogState extends State<_OperationDialog> {
                                     if (foreign) _suggestFx();
                                   })),
                       const SizedBox(height: 8),
+                      if (assetClass == 'Renda fixa' && !foreign)
+                        _YieldFields(
+                            draft: earns, onChanged: () => setState(() {})),
                       TextField(
                           controller: ticker,
                           maxLength: 12,
@@ -1590,10 +1834,13 @@ class _OperationDialogState extends State<_OperationDialog> {
                           controller: quantity,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
-                          decoration: const InputDecoration(
-                              labelText: 'Quantidade',
-                              helperText:
-                                  'Até 6 casas decimais. Sem separador de milhar.')),
+                          decoration: InputDecoration(
+                              labelText: yields
+                                  ? 'Quantidade (opcional)'
+                                  : 'Quantidade',
+                              helperText: yields
+                                  ? 'Deixe em branco: o Nexo calcula pelo valor.'
+                                  : 'Até 6 casas decimais. Sem separador de milhar.')),
                     TextField(
                         controller: amount,
                         keyboardType: const TextInputType.numberWithOptions(
@@ -2207,6 +2454,7 @@ class _EditAssetDialogState extends State<_EditAssetDialog> {
   late final _ticker = TextEditingController(text: widget.investment.ticker);
   late final _broker =
       TextEditingController(text: widget.investment.institution);
+  late final _earns = _YieldDraft(widget.investment.earns);
   String? _error;
   bool _saving = false;
 
@@ -2215,21 +2463,34 @@ class _EditAssetDialogState extends State<_EditAssetDialog> {
     _name.dispose();
     _ticker.dispose();
     _broker.dispose();
+    _earns.rate.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
+      final earns = _earns.build();
       await InvestmentRepository().edit(widget.investment.id,
-          name: _name.text, ticker: _ticker.text, institution: _broker.text);
+          name: _name.text,
+          ticker: _ticker.text,
+          institution: _broker.text,
+          earns: earns,
+          clearEarns: earns == null && widget.investment.earns != null);
+      if (earns != null) {
+        try {
+          await FixedIncomeRefresh.run();
+        } catch (_) {
+          // Saved; the value follows when the rate can be read.
+        }
+      }
       if (mounted) Navigator.pop(context);
     } on FormatException {
       if (mounted) {
         setState(() {
           _saving = false;
           _error =
-              'Confira o nome e o código (letras e números, até 12 caracteres).';
+              'Confira o nome, o rendimento e o código (letras e números, até 12 caracteres).';
         });
       }
     }
@@ -2252,6 +2513,9 @@ class _EditAssetDialogState extends State<_EditAssetDialog> {
                 controller: _broker,
                 decoration: const InputDecoration(
                     labelText: 'Corretora', hintText: 'Onde o ativo está')),
+            if (widget.investment.assetClass == 'Renda fixa' &&
+                !widget.investment.foreign)
+              _YieldFields(draft: _earns, onChanged: () => setState(() {})),
             if (_error != null)
               Padding(
                   padding: const EdgeInsets.only(top: 8),

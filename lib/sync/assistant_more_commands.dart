@@ -1,4 +1,5 @@
 import '../database/db_helper.dart';
+import '../investments/fixed_income.dart';
 import '../investments/investment_models.dart';
 import '../investments/investment_repository.dart';
 import '../models/models.dart';
@@ -167,7 +168,8 @@ class AssistantMoreCommands {
                 priceAt: date,
                 priceSource: 'entrada',
                 currency: currency,
-                fxMicros: (a['fx_micros'] as num?)?.toInt() ?? fxScale),
+                fxMicros: (a['fx_micros'] as num?)?.toInt() ?? fxScale,
+                earns: assistantYield(a['yield'])),
             InvestmentOperation(
                 id: 'assistant-invop:$commandId',
                 investmentId: id,
@@ -182,12 +184,17 @@ class AssistantMoreCommands {
         return {'investment_id': id, 'message': 'Investimento cadastrado.'};
       case 'investment.operation':
         final kindOp = a['kind'] as String;
+        final units = kindOp == 'income'
+            ? 0
+            : (a['quantity_micros'] as num?)?.toInt() ??
+                await investments.unitsFor(a['investment_id'] as String, kindOp,
+                    (a['cents'] as num).toInt(), _day(a['date']),
+                    except: 'assistant-invop:$commandId');
         await investments.record(InvestmentOperation(
             id: 'assistant-invop:$commandId',
             investmentId: a['investment_id'] as String,
             kind: kindOp,
-            quantity:
-                kindOp == 'income' ? 0 : (a['quantity_micros'] as num).toInt(),
+            quantity: units,
             cents: (a['cents'] as num).toInt(),
             date: _day(a['date']),
             // Same time for a retried request: record() compares rows.

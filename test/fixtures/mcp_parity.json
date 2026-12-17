@@ -415,7 +415,9 @@
         "notes": "",
         "recurring_type": "subscription",
         "iof_percent": null,
-        "split_json": null
+        "split_json": null,
+        "foreign_json": null,
+        "override_json": null
       }
     ],
     "investments": [],

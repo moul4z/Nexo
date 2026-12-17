@@ -346,6 +346,8 @@ void main() {
     for (var i = 0; i < 150; i++) {
       await app.addTransaction(expense('t$i', 1));
     }
+    // [pending] is what the last pass left: the first one has to run.
+    await phone.syncNow();
     for (var i = 0; i < 20 && phone.pending > 0; i++) {
       await (await DBHelper.database)
           .update('sync_journal', {'next_retry_at': 0});

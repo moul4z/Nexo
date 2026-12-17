@@ -1,0 +1,52 @@
+{
+  "about": "Visão do mês das recorrentes, com nomes e valores fictícios. RecurringMonth.of (lib/services/recurring_month.dart) e recurringMonth (supabase/functions/nexo-mcp/recurring.ts) precisam dar exatamente isto: nome, dia da cobrança, dia em que pesa no caixa, centavos e situação.",
+  "today": "2026-12-16",
+  "accounts": [
+    {"id": "bank", "name": "Banco", "type": "bank"},
+    {"id": "card", "name": "Cartão", "type": "credit", "closingDay": 2, "dueDay": 9}
+  ],
+  "recurring": [
+    {"id": "pay", "name": "Salário", "type": "income", "amount": 3000, "accountId": "bank", "start": "2026-11-30", "next": "2026-12-30"},
+    {"id": "rent", "name": "Aluguel", "type": "expense", "amount": 700, "accountId": "bank", "start": "2026-12-21", "next": "2026-12-21"},
+    {"id": "phone", "name": "Telefone", "type": "expense", "amount": 30, "accountId": "bank", "start": "2026-11-12", "next": "2026-11-12"},
+    {"id": "music", "name": "Música", "type": "expense", "amount": 20, "accountId": "card", "start": "2026-11-05", "next": "2027-01-05"},
+    {"id": "tool", "name": "Serviço de fora", "type": "expense", "amount": 100, "accountId": "card", "start": "2026-12-20", "next": "2026-12-20", "iofPercent": 3.5},
+    {"id": "abroad", "name": "Contrato de fora", "type": "income", "amount": 4990, "accountId": "bank", "start": "2026-10-31", "next": "2026-12-31", "paid": 2, "foreign": {"currency": "USD", "amount": 1000, "rate": 5, "fee": 0.2, "fee_kind": "percent", "then_fee": 0.6, "then_at": 3}, "nextOnly": {"date": "2027-01-04", "amount": 4900}},
+    {"id": "early", "name": "Pagamento por hora", "type": "income", "amount": 4800, "accountId": "bank", "start": "2027-01-05", "next": "2027-01-05", "foreign": {"currency": "USD", "amount": 1000, "rate": 5, "fee": 0.2, "fee_kind": "per_unit"}, "nextOnly": {"date": "2026-12-28"}}
+  ],
+  "history": [
+    {"id": "h1", "recurringId": "music", "action": "paid", "date": "2026-12-05", "amount": 21.5},
+    {"id": "h2", "recurringId": "music", "action": "paid", "date": "2026-11-05", "amount": 20},
+    {"id": "h3", "recurringId": "rent", "action": "skipped", "date": "2026-12-01", "amount": 700}
+  ],
+  "cases": [
+    {
+      "name": "M1 mês atual: pago, atrasado (inclusive de antes) e a vencer",
+      "month": "2026-12",
+      "items": [
+        ["Telefone", "2026-11-12", "2026-11-12", 3000, "late"],
+        ["Música", "2026-12-05", "2027-01-09", 2150, "paid"],
+        ["Telefone", "2026-12-12", "2026-12-12", 3000, "late"],
+        ["Serviço de fora", "2026-12-20", "2027-01-09", 10350, "planned"],
+        ["Aluguel", "2026-12-21", "2026-12-21", 70000, "planned"],
+        ["Pagamento por hora", "2026-12-28", "2026-12-28", 480000, "planned"],
+        ["Salário", "2026-12-30", "2026-12-30", 300000, "planned"]
+      ],
+      "income": 780000, "expense": 88500
+    },
+    {
+      "name": "M2 mês seguinte: só o que vence nele",
+      "month": "2027-01",
+      "items": [
+        ["Contrato de fora", "2027-01-04", "2027-01-04", 490000, "planned"],
+        ["Música", "2027-01-05", "2027-02-09", 2000, "planned"],
+        ["Telefone", "2027-01-12", "2027-01-12", 3000, "planned"],
+        ["Serviço de fora", "2027-01-20", "2027-02-09", 10350, "planned"],
+        ["Aluguel", "2027-01-21", "2027-01-21", 70000, "planned"],
+        ["Salário", "2027-01-30", "2027-01-30", 300000, "planned"],
+        ["Contrato de fora", "2027-01-31", "2027-01-31", 497000, "planned"]
+      ],
+      "income": 1287000, "expense": 85350
+    }
+  ]
+}

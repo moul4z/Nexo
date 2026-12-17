@@ -16,6 +16,7 @@ import '../services/reconciliation.dart'
     show RecurringDue, entryDay, recurringFits, textSimilarity;
 import '../services/budget_insights.dart';
 import '../services/billing_cycle.dart';
+import '../services/card_invoices.dart';
 import '../services/exchange_rate_service.dart';
 import '../services/notification_service.dart';
 import '../services/financial_reminders.dart';
@@ -1675,22 +1676,10 @@ class AppProvider extends ChangeNotifier {
         open.start.subtract(const Duration(days: 1)),
         card.statementDay,
         card.dueDay);
-    final db = await DBHelper.database;
+    final invoices = await CardInvoices.load(await DBHelper.database, card);
     DateTime? cycleEnd;
     for (final cycle in [closed, open]) {
-      final purchases = await db.rawQuery(
-          "SELECT COALESCE(SUM(CASE WHEN t.type = 'income' THEN -t.amount ELSE t.amount END), 0) AS total FROM transactions t LEFT JOIN transaction_metadata m ON m.transaction_id = t.id WHERE t.account_id = ? AND t.date >= ? AND t.date < ? AND (COALESCE(m.exclude_from_spending, 0) = 0 OR m.source = 'opening_balance' OR m.source LIKE 'shared_bill:%')",
-          [
-            cardId,
-            cycle.start.toIso8601String(),
-            cycle.until.toIso8601String()
-          ]);
-      final paid = await db.rawQuery(
-          'SELECT COALESCE(SUM(amount), 0) AS total FROM card_invoice_payments WHERE card_id = ? AND cycle_end = ?',
-          [cardId, DateFormat('yyyy-MM-dd').format(cycle.end)]);
-      final remaining = (purchases.first['total'] as num).toDouble() -
-          (paid.first['total'] as num).toDouble();
-      if (amount <= remaining + 0.005) {
+      if (amount <= invoices.payable(cycle.end) + 0.005) {
         cycleEnd = cycle.end;
         break;
       }
@@ -1779,21 +1768,10 @@ class AppProvider extends ChangeNotifier {
         (txn) async {
       if (invoiceCycleEnd != null) {
         final key = DateFormat('yyyy-MM-dd').format(invoiceCycleEnd);
-        final cycle = BillingCycle.endingOn(
-            invoiceCycleEnd, toAcc.statementDay, toAcc.dueDay);
-        final purchaseRows = await txn.rawQuery(
-            "SELECT COALESCE(SUM(CASE WHEN t.type = 'income' THEN -t.amount ELSE t.amount END), 0) AS total FROM transactions t LEFT JOIN transaction_metadata m ON m.transaction_id = t.id WHERE t.account_id = ? AND t.date >= ? AND t.date < ? AND (COALESCE(m.exclude_from_spending, 0) = 0 OR m.source = 'opening_balance' OR m.source LIKE 'shared_bill:%')",
-            [
-              toId,
-              cycle.start.toIso8601String(),
-              cycle.until.toIso8601String()
-            ]);
-        final paidRows = await txn.rawQuery(
-            'SELECT COALESCE(SUM(amount), 0) AS total FROM card_invoice_payments WHERE card_id = ? AND cycle_end = ?',
-            [toId, key]);
-        final remaining = (purchaseRows.first['total'] as num).toDouble() -
-            (paidRows.first['total'] as num).toDouble();
-        if (creditAmount > remaining + 0.005)
+        // Older invoices are paid first, so they count in what fits here.
+        final payable =
+            (await CardInvoices.load(txn, toAcc)).payable(invoiceCycleEnd);
+        if (creditAmount > payable + 0.005)
           throw StateError(
               'O valor supera a fatura em aberto. Atualize a tela.');
         await txn.insert('card_invoice_payments', {
@@ -1912,8 +1890,8 @@ class AppProvider extends ChangeNotifier {
         name: r.name,
         accountId: r.accountId,
         type: r.paymentType,
-        amountCents: (r.amount * 100).round(),
-        date: r.nextDate);
+        amountCents: (r.nextActionAmount * 100).round(),
+        date: r.nextActionDate);
     final taken = {
       for (final t in transactions)
         if ((transactionMetadata[t.id]?.source ?? '') == 'recurring' ||
@@ -1928,12 +1906,12 @@ class AppProvider extends ChangeNotifier {
             !FinanceRules.isNeutral(t, transactionMetadata[t.id]) &&
             transactionMetadata[t.id]?.isPending != true &&
             recurringFits(due, (t.amount * 100).round(),
-                entryDay(t.date) - entryDay(r.nextDate)) &&
+                entryDay(t.date) - entryDay(r.nextActionDate)) &&
             textSimilarity(t.description, r.name) >= .6)
           t
-    ]..sort((a, b) => (entryDay(a.date) - entryDay(r.nextDate))
+    ]..sort((a, b) => (entryDay(a.date) - entryDay(r.nextActionDate))
         .abs()
-        .compareTo((entryDay(b.date) - entryDay(r.nextDate)).abs()));
+        .compareTo((entryDay(b.date) - entryDay(r.nextActionDate)).abs()));
   }
 
   /// Completes the next occurrence. Returns the entry that stands for it
@@ -1981,7 +1959,9 @@ class AppProvider extends ChangeNotifier {
         return;
       }
       final date = recovery?.date ?? r.nextDate;
-      final value = amount ?? recovery?.amount ?? r.amount;
+      final value = amount ?? recovery?.amount ?? r.nextActionAmount;
+      // The day the money is expected; [date] names the occurrence.
+      final expectedOn = recovery?.date ?? r.nextActionDate;
       final occurrenceId =
           recovery?.id ?? 'recurring:${r.id}:${date.toIso8601String()}';
       if (linkTo != null) {
@@ -2002,7 +1982,7 @@ class AppProvider extends ChangeNotifier {
             description: r.name,
             accountId: r.accountId,
             categoryId: r.categoryId,
-            date: paidOn ?? (date.isAfter(today) ? today : date),
+            date: paidOn ?? (expectedOn.isAfter(today) ? today : expectedOn),
             note: r.notes);
         await txn.insert('transactions', tx.toMap());
         await txn.insert(
@@ -2050,7 +2030,11 @@ class AppProvider extends ChangeNotifier {
             'recurring_payments',
             {
               'next_date': next.toIso8601String(),
-              'paid_payments': r.completedOccurrences + 1
+              'paid_payments': r.completedOccurrences + 1,
+              // Only the one that just passed was different.
+              'override_json': null,
+              if (r.foreign != null)
+                'amount': r.foreign!.netAt(r.completedOccurrences + 1),
             },
             where: 'id = ?',
             whereArgs: [r.id]);

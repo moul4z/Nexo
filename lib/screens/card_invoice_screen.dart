@@ -7,9 +7,10 @@ import 'balance_check_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../database/db_helper.dart';
 import '../models/models.dart';
 import '../providers/app_provider.dart';
-import '../services/card_invoice_service.dart';
+import '../services/card_invoices.dart';
 import '../services/finance_rules.dart';
 import '../services/transaction_metadata_service.dart';
 import '../theme/app_theme.dart';
@@ -256,7 +257,7 @@ class _CardInvoiceScreenState extends State<CardInvoiceScreen> {
     _invoiceData ??= Future.wait<dynamic>([
       TransactionMetadataService.instance
           .getForMany(allCycleTx.map((e) => e.id)),
-      CardInvoiceService.instance.paidForCycle(card.id, cycle.end),
+      DBHelper.database.then((db) => CardInvoices.load(db, card)),
     ]);
 
     return FutureBuilder<List<dynamic>>(
@@ -281,15 +282,20 @@ class _CardInvoiceScreenState extends State<CardInvoiceScreen> {
         final meta = values == null
             ? const <String, TransactionMetadata>{}
             : values[0] as Map<String, TransactionMetadata>;
-        final alreadyPaid = values == null ? 0.0 : values[1] as double;
+        final invoices = values == null
+            ? const CardInvoices([], 0)
+            : values[1] as CardInvoices;
+        final invoice = invoices.at(cycle.end);
         final purchases = allCycleTx
             .where((t) => FinanceRules.onInvoice(t, meta[t.id]))
             .toList()
           ..sort((a, b) => b.date.compareTo(a.date));
-        final total = purchases.fold<double>(
-            0, (s, t) => s + (t.type == 'income' ? -t.amount : t.amount));
-        final remaining =
-            (total - alreadyPaid).clamp(0.0, double.infinity).toDouble();
+        final double total = invoice?.purchases ?? 0;
+        final double remaining = invoice?.due ?? 0;
+        final double alreadyPaid = invoice?.paid ?? 0;
+        // The bank covers the older invoices first, and so does the Nexo.
+        final payable = invoices.payable(cycle.end);
+        final older = payable - remaining;
         final freeLimit = card.creditLimit == null
             ? null
             : (card.creditLimit! +
@@ -335,14 +341,13 @@ class _CardInvoiceScreenState extends State<CardInvoiceScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_monthOffset == 0 && widget.initialCycleEnd == null
-                        ? 'Fatura atual'
-                        : 'Fatura do período'),
+                    Text(
+                        '${_monthOffset == 0 && widget.initialCycleEnd == null ? 'Fatura atual' : 'Fatura do período'} · a pagar'),
                     const SizedBox(height: 4),
                     Text(
                       app.settings.hideBalance
                           ? '••••'
-                          : formatAmount(total, card.currency),
+                          : formatAmount(remaining, card.currency),
                       style:
                           Theme.of(context).textTheme.headlineLarge?.copyWith(
                                 fontWeight: FontWeight.w600,
@@ -355,17 +360,20 @@ class _CardInvoiceScreenState extends State<CardInvoiceScreen> {
                     if (cycle.due != null)
                       Text(
                           'Vencimento ${DateFormat('dd/MM/yyyy').format(cycle.due!)}'),
-                    if (alreadyPaid > 0 && !app.settings.hideBalance)
-                      Text(
-                          'Já pago ${formatAmount(alreadyPaid, card.currency)}'),
                     Text(
                       app.settings.hideBalance
                           ? 'Valores ocultos'
-                          : remaining <= 0
-                              ? 'Situação: paga'
-                              : 'Em aberto ${formatAmount(remaining, card.currency)}',
+                          : [
+                              'Compras ${formatAmount(total, card.currency)}',
+                              if (alreadyPaid > 0)
+                                'já pago ${formatAmount(alreadyPaid, card.currency)}',
+                              if (remaining <= 0 && total > 0) 'paga',
+                            ].join(' · '),
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
+                    if (older > 0.005 && !app.settings.hideBalance)
+                      Text(
+                          'Mais ${formatAmount(older, card.currency)} de faturas anteriores, pagas primeiro'),
                     if (freeLimit != null && !app.settings.hideBalance)
                       Text(
                           'Limite disponível ${formatAmount(freeLimit, card.currency)}'),
@@ -392,12 +400,12 @@ class _CardInvoiceScreenState extends State<CardInvoiceScreen> {
                     onTap: () => _editSettings(card),
                   ),
                 ),
-              if (remaining > 0) ...[
+              if (payable > 0) ...[
                 const SizedBox(height: 8),
                 FilledButton.icon(
                   onPressed: _paying
                       ? null
-                      : () => _payInvoice(card, cycle.end, remaining),
+                      : () => _payInvoice(card, cycle.end, payable),
                   icon: const Icon(Icons.payments_outlined),
                   label: Text(
                     alreadyPaid > 0
@@ -443,6 +451,8 @@ class _CardInvoiceScreenState extends State<CardInvoiceScreen> {
                           txMeta!.subcategory,
                         if ((txMeta?.installmentLabel ?? '').isNotEmpty)
                           'Parcela ${txMeta!.installmentLabel}',
+                        if (txMeta?.source == 'opening_balance')
+                          'Ajuste de saldo, não é compra',
                       ].join(' • ')),
                       trailing: Text(
                         app.settings.hideBalance

@@ -104,12 +104,14 @@ class CdiSource {
   /// Tests replace the network source.
   static CdiSource Function() instance = CdiSource.new;
 
-  static String get _key =>
-      DesktopProfile.isTest ? 'cdi_series_qa_v1' : 'cdi_series_v1';
+  /// [code] is the series of the Banco Central: 12 is the CDI, 11 the Selic.
+  static String _key(int code) =>
+      '${DesktopProfile.isTest ? 'cdi_series_qa_v1' : 'cdi_series_v1'}'
+      '${code == 12 ? '' : '_$code'}';
 
-  static Future<CdiSeries?> cached() async {
+  static Future<CdiSeries?> cached({int code = 12}) async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(_key);
+      final raw = (await SharedPreferences.getInstance()).getString(_key(code));
       if (raw == null) return null;
       return CdiSeries.fromJson(
           (jsonDecode(raw) as Map)['series'] as Map<String, dynamic>);
@@ -120,12 +122,13 @@ class CdiSource {
 
   /// Cached series extended to today, at most every 12 hours. Network
   /// errors keep the cached series.
-  Future<CdiSeries?> load(DateTime since, {DateTime? now}) async {
+  Future<CdiSeries?> load(DateTime since,
+      {DateTime? now, int code = 12}) async {
     now ??= DateTime.now();
     final prefs = await SharedPreferences.getInstance();
-    final old = await cached();
-    final checked =
-        DateTime.tryParse(_decode(prefs.getString(_key))?['checked'] ?? '');
+    final old = await cached(code: code);
+    final checked = DateTime.tryParse(
+        _decode(prefs.getString(_key(code)))?['checked'] ?? '');
     since = DateTime(since.year, since.month, since.day);
     final covers = old?.from != null && !old!.from!.isAfter(since);
     if (covers &&
@@ -143,12 +146,12 @@ class CdiSource {
         var to = DateTime(from.year + 5, from.month, from.day)
             .subtract(const Duration(days: 1));
         if (to.isAfter(now)) to = now;
-        rates.addAll(await _fetch(from, to));
+        rates.addAll(await _fetch(from, to, code));
         from = to.add(const Duration(days: 1));
       }
       final series = CdiSeries(rates, from: covers ? old.from : since);
       await prefs.setString(
-          _key,
+          _key(code),
           jsonEncode(
               {'checked': now.toIso8601String(), 'series': series.toJson()}));
       return series;
@@ -168,11 +171,13 @@ class CdiSource {
   static String _br(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
-  Future<Map<DateTime, double>> _fetch(DateTime from, DateTime to) async {
+  Future<Map<DateTime, double>> _fetch(
+      DateTime from, DateTime to, int code) async {
     final client = clientFactory();
     try {
       final response = await client
-          .get(Uri.https('api.bcb.gov.br', '/dados/serie/bcdata.sgs.12/dados', {
+          .get(Uri.https(
+              'api.bcb.gov.br', '/dados/serie/bcdata.sgs.$code/dados', {
             'formato': 'json',
             'dataInicial': _br(from),
             'dataFinal': _br(to)

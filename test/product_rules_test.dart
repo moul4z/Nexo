@@ -132,7 +132,12 @@ void main() {
           excludeFromSpending: true,
           source: 'transfer:debit')
     }, payments: [
-      {'card_id': 'card', 'cycle_end': '2026-09-20', 'amount': 100}
+      {
+        'id': 'debit',
+        'card_id': 'card',
+        'cycle_end': '2026-09-20',
+        'amount': 100
+      }
     ]);
     expect(result.projected, 850);
     expect(result.events.where((e) => e.kind == 'invoice').single.amount, -150);

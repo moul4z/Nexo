@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexo/database/database_platform.dart';
 import 'package:nexo/database/db_helper.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:nexo/investments/cdi_benchmark.dart';
+import 'package:nexo/investments/fixed_income.dart';
 import 'package:nexo/investments/investment_models.dart';
 import 'package:nexo/investments/investment_repository.dart';
 import 'package:nexo/models/models.dart';
@@ -667,6 +671,105 @@ void main() {
         reason: 'an installment plan needs an end');
   });
 
+  test('a pay in dollars: the fee that changes and only the next one',
+      () async {
+    final income = app.categories.firstWhere((c) => c.type == 'income').id;
+    final foreign = {
+      'currency': 'USD',
+      'amount': 1000,
+      'rate': 5,
+      'fee': 0.2,
+      'fee_kind': 'percent',
+      'then_fee': 0.6,
+      'then_at': 1
+    };
+    await app.addRecurring(RecurringPayment(
+        id: 'pay',
+        name: 'Contrato',
+        paymentType: 'income',
+        accountId: 'bank',
+        categoryId: income,
+        amount: 100,
+        freqVal: 1,
+        freqUnit: 'months',
+        startDate: DateTime(2026, 10, 5),
+        nextDate: DateTime(2026, 10, 5)));
+    expect((await send('recurring.edit', {'id': 'pay', 'foreign': foreign})).$1,
+        'done');
+    expect(app.recurring.single.amount, 4990);
+    expect(
+        (await send('recurring.edit', {
+          'id': 'pay',
+          'next_only': {'date': '2026-10-07', 'amount_cents': 480000}
+        }))
+            .$1,
+        'done');
+    var r = app.recurring.single;
+    expect([r.nextActionDate, r.nextActionAmount, r.nextDate, r.amount],
+        [DateTime(2026, 10, 7), 4800, DateTime(2026, 10, 5), 4990]);
+    final before = await balance('bank');
+    await app.markRecurringPaid(r);
+    expect(await balance('bank'), before + 4800);
+    r = app.recurring.single;
+    expect(
+        [r.nextOnly, r.nextDate, r.amount], [null, DateTime(2026, 11, 5), 4970],
+        reason: 'back to the rule, with the fee of the second receipt');
+    expect((await send('recurring.edit', {'id': 'pay', 'foreign': null})).$1,
+        'done');
+    expect(app.recurring.single.foreign, isNull);
+    expect(app.recurring.single.amount, 4970);
+  });
+
+  test('fixed income: only the amount, the value follows the rate', () async {
+    CdiSource.instance = () => CdiSource(
+        clientFactory: () => MockClient((_) async => http.Response(
+            '[{"data":"01/10/2026","valor":"0.05"},{"data":"02/10/2026","valor":"0.05"}]',
+            200)));
+    addTearDown(() => CdiSource.instance = CdiSource.new);
+    final (s1, r1) = await send('investment.add', {
+      'name': 'CDB de teste',
+      'asset_class': 'Renda fixa',
+      'quantity_micros': 1000000000,
+      'cents': 100000,
+      'date': '2026-10-01',
+      'yield': {'index': 'cdi', 'rate': 100},
+    });
+    expect(s1, 'done');
+    final id = r1['investment_id'] as String;
+    final repo = InvestmentRepository();
+    await FixedIncomeRefresh.run(repository: repo);
+    var p = (await repo.load()).firstWhere((p) => p.investment.id == id);
+    expect([p.value, p.investment.priceSource], [100100, 'rendimento']);
+    final (s2, _) = await send('investment.operation', {
+      'investment_id': id,
+      'kind': 'buy',
+      'cents': 50000,
+      'date': '2026-10-01',
+      'created_at': '2026-10-01T15:00:00.000Z',
+    });
+    expect(s2, 'done');
+    p = (await repo.load()).firstWhere((p) => p.investment.id == id);
+    expect(p.quantity, 1500000000, reason: 'same day, same value of the unit');
+    expect(
+        (await send('investment.edit', {'id': id, 'yield': null})).$1, 'done');
+    p = (await repo.load()).firstWhere((p) => p.investment.id == id);
+    expect([p.investment.earns, p.investment.priceSource], [null, 'manual']);
+  });
+
+  test('schema 32 only adds columns, and the new ones sync', () async {
+    final db = await DBHelper.database;
+    for (final (table, column) in [
+      ('recurring_payments', 'foreign_json'),
+      ('recurring_payments', 'override_json'),
+      ('investments', 'yield_json')
+    ]) {
+      final names = (await db.rawQuery('PRAGMA table_info($table)'))
+          .map((c) => c['name']);
+      expect(names.where((n) => n == column).length, 1);
+    }
+    await DBHelper.schema32(db); // a second run changes nothing
+  });
+
   test('loans, money lent, people and category rules', () async {
     final (s1, r1) = await send('loan.add', {
       'name': 'Notebook',
@@ -1065,7 +1168,8 @@ void main() {
       'date': '2026-11-02',
       'installments': 121,
     });
-    expect(status, 'done', reason: 'money already moved: not "rejected" $result');
+    expect(status, 'done',
+        reason: 'money already moved: not "rejected" $result');
     expect(result['partial'], true);
     expect(result['message'] as String, startsWith('Feito em parte'));
     expect(await balance('bank'), 879);

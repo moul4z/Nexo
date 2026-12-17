@@ -225,6 +225,14 @@ class _RecurringDetailScreenState extends State<RecurringDetailScreen> {
                     label: 'Fim',
                     value: ptDate(r.endDate!),
                   ),
+                if (r.foreign case final f?)
+                  _InfoTile(
+                    icon: Icons.currency_exchange,
+                    label: 'Outra moeda',
+                    value: app.settings.hideBalance
+                        ? f.currency
+                        : '${formatAmount(f.amount, f.currency)} a ${'${f.rate}'.replaceAll('.', ',')}, taxa ${'${f.feeAt(r.completedOccurrences)}'.replaceAll('.', ',')}${f.feePerUnit ? ' por ${f.currency}' : '%'}',
+                  ),
                 if (r.notes.trim().isNotEmpty)
                   _InfoTile(
                     icon: Icons.sticky_note_2_outlined,
@@ -268,6 +276,15 @@ class _RecurringDetailScreenState extends State<RecurringDetailScreen> {
               ),
             ],
           ),
+          if (r.canComplete && !r.hasSkippedInstallments)
+            Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                    onPressed: () => editNextOccurrence(context, app, r),
+                    icon: const Icon(Icons.edit_calendar_outlined),
+                    label: Text(r.nextOnly == null
+                        ? 'Mudar só a próxima'
+                        : 'Próxima ajustada: mudar ou voltar à regra'))),
           const SizedBox(height: 22),
           if (r.canComplete)
             Card(

@@ -1,0 +1,25 @@
+{
+  "comment": "Renda fixa com rendimento conhecido. test/fixed_income_test.dart e tool/test_nexo_mcp.mjs leem os mesmos casos. Valores fictícios, em centavos.",
+  "from": "2026-01-01",
+  "first": "2026-01-02",
+  "dailyRate": 0.05,
+  "today": "2026-12-16",
+  "published": "2026-12-15",
+  "cases": [
+    {"name": "100% do CDI, um depósito novo paga IOF", "yield": {"index": "cdi", "rate": 100},
+      "operations": [["buy", "2026-12-01", 1000000000, 100000]],
+      "expected": {"until":"2026-12-15","gross":100551,"incomeTax":62,"iof":276,"net":100213,"perDay":50}},
+    {"name": "102% do CDI, dois depósitos com idades diferentes", "yield": {"index": "cdi", "rate": 102},
+      "operations": [["buy", "2026-02-02", 1000000000, 100000], ["buy", "2026-11-03", 450000000, 50000]],
+      "expected": {"until":"2026-12-15","gross":163067,"incomeTax":2633,"iof":0,"net":160434,"perDay":83}},
+    {"name": "retirada leva o depósito mais antigo", "yield": {"index": "selic", "rate": 100},
+      "operations": [["opening", "2026-01-05", 1000000000, 100000], ["buy", "2026-12-07", 500000000, 55000], ["sell", "2026-12-10", 1200000000, 125000]],
+      "expected": {"until":"2026-12-15","gross":33116,"incomeTax":8,"iof":81,"net":33027,"perDay":17}},
+    {"name": "LCA isenta", "yield": {"index": "cdi", "rate": 90, "tax_free": true},
+      "operations": [["buy", "2026-03-02", 1000000000, 100000]],
+      "expected": {"until":"2026-12-15","gross":109760,"incomeTax":0,"iof":0,"net":109760,"perDay":49}},
+    {"name": "prefixado vencido para de render", "yield": {"index": "pre", "rate": 13.5, "maturity": "2026-10-01"},
+      "operations": [["buy", "2026-03-02", 1000000000, 100000]],
+      "expected": {"until":"2026-10-01","gross":107992,"incomeTax":1598,"iof":0,"net":106394,"perDay":0}}
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "about": "Faturas do cartão, com nomes e valores fictícios. CardInvoices.of (lib/services/card_invoices.dart) e cardBills (supabase/functions/nexo-mcp/invoices.ts) precisam dar exatamente isto: por fechamento, compras e a pagar em centavos, e o crédito que sobra. Pagamento abate da fatura mais antiga; ajuste de saldo não é compra; toda transferência para o cartão é pagamento.",
+  "cases": [
+    {
+      "name": "I1 o fechamento mudou de 19 para 2: pagamentos com a data antiga continuam valendo",
+      "closingDay": 2, "dueDay": 9,
+      "transactions": [
+        {"id": "a", "type": "expense", "amount": 300, "date": "2026-10-10"},
+        {"id": "b", "type": "expense", "amount": 200, "date": "2026-11-10"},
+        {"id": "c", "type": "expense", "amount": 150, "date": "2026-12-05"}
+      ],
+      "payments": [
+        {"id": "p1", "cycle_end": "2026-10-19", "amount": 300},
+        {"id": "p2", "cycle_end": "2026-11-19", "amount": 120}
+      ],
+      "expect": {"invoices": [["2026-11-02", 30000, 0], ["2026-12-02", 20000, 8000], ["2027-01-02", 15000, 15000]], "credit": 0}
+    },
+    {
+      "name": "I2 pagamento depois do fechamento registrado na fatura aberta cobre a vencida primeiro",
+      "closingDay": 2, "dueDay": 9,
+      "transactions": [
+        {"id": "a", "type": "expense", "amount": 100, "date": "2026-11-10"},
+        {"id": "b", "type": "expense", "amount": 80, "date": "2026-12-05"}
+      ],
+      "payments": [{"id": "p1", "cycle_end": "2027-01-02", "amount": 130}],
+      "expect": {"invoices": [["2026-12-02", 10000, 0], ["2027-01-02", 8000, 5000]], "credit": 0}
+    },
+    {
+      "name": "I3 pagamentos a mais acertados por ajuste de saldo: o ajuste não vira compra",
+      "closingDay": 2, "dueDay": 9,
+      "transactions": [
+        {"id": "a", "type": "expense", "amount": 100, "date": "2026-11-10"},
+        {"id": "b", "type": "expense", "amount": 90, "date": "2026-12-05"},
+        {"id": "adj", "type": "expense", "amount": 210, "date": "2026-12-16", "source": "opening_balance", "excludeFromSpending": true}
+      ],
+      "payments": [
+        {"id": "p1", "cycle_end": "2026-12-02", "amount": 310}
+      ],
+      "expect": {"invoices": [["2026-12-02", 10000, 0], ["2027-01-02", 9000, 9000]], "credit": 0}
+    },
+    {
+      "name": "I4 dívida inicial do cartão é a pagar sem ser compra",
+      "closingDay": 2, "dueDay": 9,
+      "transactions": [
+        {"id": "open", "type": "expense", "amount": 300, "date": "2026-11-20", "source": "opening_balance", "excludeFromSpending": true},
+        {"id": "a", "type": "expense", "amount": 50, "date": "2026-12-05"}
+      ],
+      "payments": [{"id": "p1", "cycle_end": "2026-12-02", "amount": 100}],
+      "expect": {"invoices": [["2026-12-02", 0, 20000], ["2027-01-02", 5000, 5000]], "credit": 0}
+    },
+    {
+      "name": "I5 transferência comum para o cartão também paga; a que já tem registro não conta duas vezes",
+      "closingDay": 2, "dueDay": 9,
+      "transactions": [
+        {"id": "a", "type": "expense", "amount": 100, "date": "2026-12-05"},
+        {"id": "t1:in", "type": "income", "amount": 40, "date": "2026-12-06", "source": "transfer:t1", "excludeFromSpending": true},
+        {"id": "p1:in", "type": "income", "amount": 25, "date": "2026-12-07", "source": "transfer:p1", "excludeFromSpending": true}
+      ],
+      "payments": [{"id": "p1", "cycle_end": "2027-01-02", "amount": 25}],
+      "expect": {"invoices": [["2027-01-02", 10000, 3500]], "credit": 0}
+    },
+    {
+      "name": "I6 estorno maior que as compras e pagamento a mais viram crédito para a próxima",
+      "closingDay": 2, "dueDay": 9,
+      "transactions": [
+        {"id": "a", "type": "expense", "amount": 30, "date": "2026-11-10"},
+        {"id": "r", "type": "income", "amount": 50, "date": "2026-11-12"},
+        {"id": "b", "type": "expense", "amount": 60, "date": "2026-12-05"}
+      ],
+      "payments": [{"id": "p1", "cycle_end": "2026-12-02", "amount": 55}],
+      "expect": {"invoices": [["2026-12-02", -2000, 0], ["2027-01-02", 6000, 0]], "credit": 1500}
+    },
+    {
+      "name": "I7 parte dos outros numa conta dividida está na fatura; crédito pendente ainda não baixa nada",
+      "closingDay": 2, "dueDay": 9,
+      "transactions": [
+        {"id": "s", "type": "expense", "amount": 10, "date": "2026-12-04"},
+        {"id": "s:shared", "type": "expense", "amount": 40, "date": "2026-12-04", "source": "shared_bill:s", "excludeFromSpending": true},
+        {"id": "r", "type": "income", "amount": 20, "date": "2026-12-06", "status": "pending"}
+      ],
+      "payments": [],
+      "expect": {"invoices": [["2027-01-02", 5000, 5000]], "credit": 0}
+    }
+  ]
+}

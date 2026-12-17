@@ -296,8 +296,8 @@ List<RecurringDue> recurringDue(List<RecurringPayment> recurring) => [
               name: r.name,
               accountId: r.accountId,
               type: r.paymentType,
-              amountCents: _cents(r.amount),
-              date: r.nextDate)
+              amountCents: _cents(r.nextActionAmount),
+              date: r.nextActionDate)
     ];
 
 /// Above this change in price, paying a recurring from the bank offers

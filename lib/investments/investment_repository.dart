@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:sqflite/sqflite.dart';
 import '../database/db_helper.dart';
+import 'fixed_income.dart';
 import 'investment_models.dart';
 import '../models/models.dart';
 import '../services/liquidity.dart';
@@ -404,7 +405,11 @@ class InvestmentRepository {
   /// Name, code and broker of an asset, as the person corrects them.
   /// Quantities, operations and money never change here.
   Future<void> edit(String id,
-      {String? name, String? ticker, String? institution}) async {
+      {String? name,
+      String? ticker,
+      String? institution,
+      FixedYield? earns,
+      bool clearEarns = false}) async {
     final db = await database();
     await ledgerTransaction(db, 'investment.edit', (tx) async {
       final rows =
@@ -419,13 +424,19 @@ class InvestmentRepository {
         if (ticker != null)
           'ticker': normalizeTicker(ticker, currency: currency),
         if (institution != null) 'institution': institution.trim(),
+        if (earns != null || clearEarns) 'yield_json': earns?.encode(),
+        // Without a yield the last value stays as a price typed by hand.
+        if (clearEarns && rows.single['price_source'] == 'rendimento')
+          'price_source': 'manual',
       });
       await tx.update(
           'investments',
           {
             'name': next.name,
             'ticker': next.ticker,
-            'institution': next.institution
+            'institution': next.institution,
+            'yield_json': next.earns?.encode(),
+            'price_source': next.priceSource,
           },
           where: 'id=?',
           whereArgs: [id]);
@@ -445,6 +456,33 @@ class InvestmentRepository {
     if (account.isEmpty) return;
     await tx.update('investments', {'institution': account.single['name']},
         where: "id=? AND institution=''", whereArgs: [investmentId]);
+  }
+
+  /// Units of a deposit or withdrawal in an asset with a yield, when only the
+  /// amount is known. [except] is the operation itself, on a retry.
+  Future<int> unitsFor(String id, String kind, int cents, DateTime date,
+      {String? except}) async {
+    final p = (await load()).where((p) => p.investment.id == id).firstOrNull;
+    if (p == null) throw const FormatException('Investimento não encontrado.');
+    for (final o in p.operations) {
+      if (o.id == except) return o.quantity;
+    }
+    if (p.investment.earns == null) {
+      throw const FormatException('Informe a quantidade.');
+    }
+    final end = DateTime(date.year, date.month, date.day, 23, 59, 59);
+    final before = InvestmentPosition(p.investment, [
+      for (final o in p.operations)
+        if (!o.date.toLocal().isAfter(end)) o
+    ]);
+    return fixedIncomeUnits(
+        kind: kind,
+        cents: cents,
+        held: before.quantity,
+        value: before.quantity <= 0
+            ? null
+            : await FixedIncomeRefresh.valueOf(before, now: date),
+        priceMicros: p.investment.priceMicros);
   }
 
   Future<void> archive(String id, {bool archived = true}) async {
@@ -475,7 +513,7 @@ class InvestmentRepository {
     if (micros < 0 ||
         micros > 1000000000000 ||
         (fxMicros != null && (fxMicros <= 0 || fxMicros > 1000 * fxScale)) ||
-        !['manual', 'brapi', 'mercado'].contains(source)) {
+        !['manual', 'brapi', 'mercado', 'rendimento'].contains(source)) {
       throw const FormatException('Cotação inválida.');
     }
     final market = source != 'manual';

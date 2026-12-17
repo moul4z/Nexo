@@ -1,6 +1,10 @@
 // lib/models/models.dart
 import 'dart:convert';
 
+import 'foreign_income.dart';
+
+export 'foreign_income.dart';
+
 class Account {
   final String id;
   String name;
@@ -346,10 +350,12 @@ class RecurringPayment {
   int get completedOccurrences => paidPayments + skippedPayments;
   bool get canSkip => recurringType != 'installment';
   bool get hasSkippedInstallments => !canSkip && skippedOccurrences.isNotEmpty;
-  DateTime get nextActionDate =>
-      hasSkippedInstallments ? skippedOccurrences.first.date : nextDate;
-  double get nextActionAmount =>
-      hasSkippedInstallments ? skippedOccurrences.first.amount : amount;
+  DateTime get nextActionDate => hasSkippedInstallments
+      ? skippedOccurrences.first.date
+      : nextOnly?.date ?? nextDate;
+  double get nextActionAmount => hasSkippedInstallments
+      ? skippedOccurrences.first.amount
+      : nextOnly?.amount ?? amount;
   bool get canComplete =>
       hasSkippedInstallments || endDate == null || !nextDate.isAfter(endDate!);
   int get progressPayments => canSkip ? completedOccurrences : paidPayments;
@@ -371,6 +377,27 @@ class RecurringPayment {
   /// IOF of a purchase abroad, in percent, typed by the person (the rate
   /// changes by decree; never fixed in the code). Null: not abroad.
   double? iofPercent;
+
+  /// A pay in another currency; [amount] is what the next one brings.
+  ForeignIncome? foreign;
+
+  /// A different day or amount for the next occurrence only.
+  NextOnly? nextOnly;
+
+  /// Day and amount expected for the occurrence of the rule on [scheduled],
+  /// [index] occurrences after the next one. Without the IOF.
+  ({DateTime date, double amount}) plannedAt(DateTime scheduled, int index) => (
+        date: index == 0 ? nextOnly?.date ?? scheduled : scheduled,
+        amount: (index == 0 ? nextOnly?.amount : null) ??
+            foreign?.netAt(completedOccurrences + index) ??
+            amount
+      );
+
+  /// Whether the next occurrence was brought forward to [end] or before.
+  bool movedInto(DateTime end) {
+    final d = nextOnly?.date;
+    return d != null && !DateTime(d.year, d.month, d.day).isAfter(end);
+  }
 
   /// People the subscription is split with, equally (this person keeps the
   /// odd cents). Each payment creates their parts as "a receber".
@@ -395,10 +422,11 @@ class RecurringPayment {
 
   /// What the forecast counts for one occurrence: the bank charges the
   /// purchase and, a day or two later, the IOF on it.
-  double get forecastAmount {
+  double get forecastAmount => withIof(amount);
+  double withIof(double value) {
     final iof = iofPercent;
-    if (paymentType != 'expense' || iof == null || iof <= 0) return amount;
-    return ((amount * 100).round() * (100 + iof) / 100).round() / 100;
+    if (paymentType != 'expense' || iof == null || iof <= 0) return value;
+    return ((value * 100).round() * (100 + iof) / 100).round() / 100;
   }
 
   RecurringPayment({
@@ -421,6 +449,8 @@ class RecurringPayment {
     this.notes = '',
     this.recurringType = 'subscription',
     this.iofPercent,
+    this.foreign,
+    this.nextOnly,
     List<String>? splitWith,
   }) : splitWith = splitWith ?? [];
 
@@ -513,6 +543,8 @@ class RecurringPayment {
         'recurring_type': recurringType,
         'iof_percent': iofPercent,
         'split_json': splitWith.isEmpty ? null : jsonEncode(splitWith),
+        'foreign_json': foreign?.encode(),
+        'override_json': nextOnly?.encode(),
       };
 
   static RecurringPayment fromMap(Map<String, dynamic> m,
@@ -547,6 +579,8 @@ class RecurringPayment {
         recurringType: (m['recurring_type'] as String?) ?? 'subscription',
         iofPercent: (m['iof_percent'] as num?)?.toDouble(),
         splitWith: _decodeSplit(m['split_json']),
+        foreign: ForeignIncome.decode(m['foreign_json']),
+        nextOnly: NextOnly.decode(m['override_json']),
       );
 }
 

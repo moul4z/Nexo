@@ -6,6 +6,7 @@ import '../database/db_helper.dart';
 import '../models/models.dart';
 import '../providers/app_provider.dart';
 import '../services/notification_service.dart';
+import '../services/recurring_month.dart';
 import '../services/recurring_projection.dart';
 import '../theme/app_theme.dart';
 import '../utils/finance_input.dart';
@@ -28,10 +29,13 @@ class _RecurringScreenState extends State<RecurringScreen>
   Future<List<RecurringHistoryEntry>>? _history;
   int? _historyCount;
 
+  /// Month shown in the "Mês" tab, counted from the current one.
+  int _monthOffset = 0;
+
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
+    _tabs = TabController(length: 3, vsync: this);
     _tabs.addListener(() {
       if (mounted) setState(() {});
     });
@@ -115,16 +119,109 @@ class _RecurringScreenState extends State<RecurringScreen>
     ];
   }
 
+  /// In and out of one month in a single list: what was paid, what is late
+  /// and what is still to come, by account and card.
+  Widget _month(
+      AppProvider app, DateTime today, String Function(double) money) {
+    return FutureBuilder<List<RecurringHistoryEntry>>(
+        future: _history,
+        builder: (context, snapshot) {
+          // What is to come needs no history: it shows at once, and what
+          // was paid joins it.
+          final month = RecurringMonth.of(
+              month: DateTime(today.year, today.month + _monthOffset),
+              now: today,
+              recurring: app.recurring,
+              history: snapshot.data ?? const [],
+              accountById: app.accountById,
+              registeredIds: app.transactions.map((t) => t.id).toSet());
+          double value(RecurringMonthItem i) => app.convertToMain(
+              i.amount, i.account?.currency ?? app.settings.currency);
+          double sum(Iterable<RecurringMonthItem> rows) =>
+              rows.fold(0, (s, i) => s + value(i));
+          final income = sum(month.incoming), expense = sum(month.outgoing);
+          final open = month.outgoing
+              .where((i) => i.state != RecurringState.paid)
+              .toList();
+          return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              children: [
+                Align(
+                    alignment: Alignment.centerLeft,
+                    child: NexoMonthPill(
+                        label: ptMonthYear(month.month),
+                        onPrevious: () => setState(() => _monthOffset--),
+                        onNext: () => setState(() => _monthOffset++))),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                      child: NexoStatPill(
+                          label: 'Entra',
+                          value: money(income),
+                          valueColor: NexoTones.income(context))),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: NexoStatPill(label: 'Sai', value: money(expense))),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: NexoStatPill(
+                          label: 'Sobra',
+                          value: money(income - expense),
+                          valueColor: income < expense
+                              ? NexoTones.expense(context)
+                              : null)),
+                ]),
+                const SizedBox(height: 8),
+                Text(
+                    open.isEmpty
+                        ? 'Nenhuma saída em aberto neste mês.'
+                        : 'Falta pagar ${money(sum(open))} em ${ptCount(open.length, 'cobrança')}.',
+                    style: Theme.of(context).textTheme.bodySmall),
+                if (snapshot.hasError)
+                  TextButton(
+                      onPressed: () => setState(() {
+                            _history = DBHelper.getAllRecurringHistory();
+                          }),
+                      child: const Text(
+                          'Não foi possível carregar os pagamentos. Tentar novamente')),
+                if (month.incomplete)
+                  const Text(
+                      'Visão parcial: revise recorrentes com frequência inválida ou muito antiga.'),
+                if (month.items.isEmpty)
+                  const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                          'Nada neste mês. Use + para cadastrar uma conta fixa, assinatura ou receita.')),
+                if (month.incoming.isNotEmpty)
+                  _MonthGroup(
+                      title: 'Entra',
+                      total: money(income),
+                      items: month.incoming.toList(),
+                      onOpen: _open),
+                for (final (account, items) in month.outgoingByAccount(value))
+                  _MonthGroup(
+                      title: account?.name ?? 'Conta removida',
+                      total: money(sum(items)),
+                      note: account?.type == 'credit'
+                          ? 'Pesa no caixa no vencimento da fatura.'
+                          : null,
+                      items: items,
+                      onOpen: _open),
+              ]);
+        });
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
     final today = RecurringProjection.day(DateTime.now());
     final until = DateTime(today.year, today.month + 3, 0);
-    final type = _tabs.index == 0 ? 'expense' : 'income';
+    final byMonth = _tabs.index == 0;
+    final type = _tabs.index == 2 ? 'income' : 'expense';
     final filtered = app.recurring
         .where((r) =>
             r.paymentType == type &&
-            (_tabs.index == 1 ||
+            (type == 'income' ||
                 _expenseFilter == 'all' ||
                 r.recurringType == _expenseFilter))
         .toList()
@@ -152,7 +249,7 @@ class _RecurringScreenState extends State<RecurringScreen>
         e.date.isBefore(DateTime(today.year, today.month + 1)));
     final future =
         projection.occurrences.where((e) => !e.date.isBefore(today)).toList();
-    if (_view == 'history' &&
+    if ((byMonth || _view == 'history') &&
         (_history == null || _historyCount != app.recurringHistoryCount)) {
       _historyCount = app.recurringHistoryCount;
       _history = DBHelper.getAllRecurringHistory();
@@ -168,217 +265,317 @@ class _RecurringScreenState extends State<RecurringScreen>
               onPressed: () => openRecurringSheet(context, defaultType: type)),
         ],
         bottom: TabBar(controller: _tabs, tabs: const [
+          Tab(text: 'Mês'),
           Tab(text: 'Despesas'),
           Tab(text: 'Receitas'),
         ]),
       ),
-      body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            NexoChipRow(children: [
-              for (final e in const {
-                'active': 'Em aberto',
-                'future': 'Próximos meses',
-                'history': 'Histórico',
-                'ended': 'Encerradas'
-              }.entries)
-                ChoiceChip(
-                    label: Text(e.value),
-                    selected: _view == e.key,
-                    onSelected: (_) => setState(() => _view = e.key)),
-            ]),
-            if (_tabs.index == 0)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: PopupMenuButton<String>(
-                  tooltip: 'Filtrar tipo de recorrência',
-                  initialValue: _expenseFilter,
-                  onSelected: (value) => setState(() => _expenseFilter = value),
-                  itemBuilder: (_) => [
+      body: byMonth
+          ? _month(app, today, money)
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                  NexoChipRow(children: [
                     for (final e in const {
-                      'all': 'Todos os tipos',
-                      'subscription': 'Fixas / assinaturas',
-                      'installment': 'Parceladas',
+                      'active': 'Em aberto',
+                      'future': 'Próximos meses',
+                      'history': 'Histórico',
+                      'ended': 'Encerradas'
                     }.entries)
-                      CheckedPopupMenuItem(
-                        value: e.key,
-                        checked: _expenseFilter == e.key,
-                        child: Text(e.value),
+                      ChoiceChip(
+                          label: Text(e.value),
+                          selected: _view == e.key,
+                          onSelected: (_) => setState(() => _view = e.key)),
+                  ]),
+                  if (type == 'expense')
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: PopupMenuButton<String>(
+                        tooltip: 'Filtrar tipo de recorrência',
+                        initialValue: _expenseFilter,
+                        onSelected: (value) =>
+                            setState(() => _expenseFilter = value),
+                        itemBuilder: (_) => [
+                          for (final e in const {
+                            'all': 'Todos os tipos',
+                            'subscription': 'Fixas / assinaturas',
+                            'installment': 'Parceladas',
+                          }.entries)
+                            CheckedPopupMenuItem(
+                              value: e.key,
+                              checked: _expenseFilter == e.key,
+                              child: Text(e.value),
+                            ),
+                        ],
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.filter_list, size: 20),
+                            const SizedBox(width: 8),
+                            Flexible(
+                                child: Text(const {
+                              'all': 'Todos os tipos',
+                              'subscription': 'Fixas / assinaturas',
+                              'installment': 'Parceladas',
+                            }[_expenseFilter]!)),
+                            const Icon(Icons.arrow_drop_down),
+                          ]),
+                        ),
                       ),
+                    ),
+                  if (type == 'expense' && _view == 'active')
+                    ..._subscriptions(app, money),
+                  if (_view == 'active' || _view == 'future') ...[
+                    Card(
+                        child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(type == 'expense'
+                                      ? 'A pagar até o fim do mês'
+                                      : 'A receber até o fim do mês'),
+                                  Text(money(sum(thisMonth)),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .headlineSmall
+                                          ?.copyWith(
+                                              fontFeatures: NexoTones.figures)),
+                                  Text(
+                                      '${thisMonth.length} ${thisMonth.length == 1 ? 'vencimento' : 'vencimentos'} de hoje até ${ptDate(DateTime(today.year, today.month + 1, 0))}'),
+                                  if (overdue.isNotEmpty)
+                                    Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: Text(
+                                            'Em atraso: ${money(sum(overdue))} • ${overdue.length} vencimentos',
+                                            style: TextStyle(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .error))),
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                      'Somente recorrentes cadastradas. Valores no cartão entram na fatura; não são débito imediato em conta.',
+                                      style: TextStyle(fontSize: 12)),
+                                  if (projection.incomplete)
+                                    const Text(
+                                        'Projeção parcial: revise frequências inválidas ou muito antigas.'),
+                                ]))),
                   ],
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.filter_list, size: 20),
-                      const SizedBox(width: 8),
-                      Flexible(
-                          child: Text(const {
-                        'all': 'Todos os tipos',
-                        'subscription': 'Fixas / assinaturas',
-                        'installment': 'Parceladas',
-                      }[_expenseFilter]!)),
-                      const Icon(Icons.arrow_drop_down),
+                  if (_view == 'active') ...[
+                    NexoChipRow(children: [
+                      TextButton.icon(
+                          onPressed: () => Navigator.push(context,
+                              NexoRoute(builder: (_) => const AgendaScreen())),
+                          icon: const Icon(Icons.event_note),
+                          label: const Text('Ver saldo previsto')),
                     ]),
-                  ),
-                ),
-              ),
-            if (_tabs.index == 0 && _view == 'active')
-              ..._subscriptions(app, money),
-            if (_view == 'active' || _view == 'future') ...[
-              Card(
-                  child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(type == 'expense'
-                                ? 'A pagar até o fim do mês'
-                                : 'A receber até o fim do mês'),
-                            Text(money(sum(thisMonth)),
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineSmall
-                                    ?.copyWith(
-                                        fontFeatures: NexoTones.figures)),
-                            Text(
-                                '${thisMonth.length} ${thisMonth.length == 1 ? 'vencimento' : 'vencimentos'} de hoje até ${ptDate(DateTime(today.year, today.month + 1, 0))}'),
-                            if (overdue.isNotEmpty)
-                              Padding(
-                                  padding: const EdgeInsets.only(top: 8),
-                                  child: Text(
-                                      'Em atraso: ${money(sum(overdue))} • ${overdue.length} vencimentos',
-                                      style: TextStyle(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .error))),
-                            const SizedBox(height: 8),
-                            const Text(
-                                'Somente recorrentes cadastradas. Valores no cartão entram na fatura; não são débito imediato em conta.',
-                                style: TextStyle(fontSize: 12)),
-                            if (projection.incomplete)
-                              const Text(
-                                  'Projeção parcial: revise frequências inválidas ou muito antigas.'),
-                          ]))),
-            ],
-            if (_view == 'active') ...[
-              NexoChipRow(children: [
-                TextButton.icon(
-                    onPressed: () => Navigator.push(context,
-                        NexoRoute(builder: (_) => const AgendaScreen())),
-                    icon: const Icon(Icons.event_note),
-                    label: const Text('Ver saldo previsto')),
+                    if (shown.isEmpty)
+                      const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                              'Nenhuma recorrência em aberto neste filtro. Use + para cadastrar uma conta fixa ou receita.')),
+                    for (final r in shown) _RecurringTile(recurring: r),
+                  ],
+                  if (_view == 'ended') ...[
+                    const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                            'Cronogramas concluídos. O histórico continua disponível.')),
+                    if (shown.isEmpty)
+                      const Text('Nenhuma recorrência encerrada neste filtro.'),
+                    for (final r in shown) _RecurringTile(recurring: r),
+                  ],
+                  if (_view == 'future') ...[
+                    const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                            'Previsão pelo calendário • não registra pagamentos')),
+                    for (var offset = 0; offset < 3; offset++)
+                      ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                              '${(today.month + offset - 1) % 12 + 1}/${DateTime(today.year, today.month + offset).year}'),
+                          trailing: Text(
+                              money(sum(future.where((e) =>
+                                  e.date.year ==
+                                      DateTime(today.year, today.month + offset)
+                                          .year &&
+                                  e.date.month ==
+                                      DateTime(today.year, today.month + offset)
+                                          .month))),
+                              style: const TextStyle(
+                                  fontFeatures: NexoTones.figures))),
+                    for (final e in future.take(80))
+                      Card(
+                          child: ListTile(
+                              title: Text(e.recurring.name),
+                              subtitle: Text(
+                                  '${ptDate(e.date)} • ${app.accountById(e.recurring.accountId)?.name ?? 'Conta removida'}'),
+                              trailing: Text(app.settings.hideBalance
+                                  ? '••••'
+                                  : formatAmount(
+                                      e.amount,
+                                      app
+                                              .accountById(
+                                                  e.recurring.accountId)
+                                              ?.currency ??
+                                          app.settings.currency)),
+                              onTap: () => _open(e.recurring))),
+                    if (future.isEmpty)
+                      const Text(
+                          'Nenhum vencimento previsto nestes três meses.'),
+                    if (future.length > 80)
+                      const Text(
+                          'Exibindo os primeiros 80 vencimentos. Os totais incluem todo o período.'),
+                  ],
+                  if (_view == 'history')
+                    FutureBuilder<List<RecurringHistoryEntry>>(
+                        future: _history,
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError)
+                            return TextButton(
+                                onPressed: () => setState(() {
+                                      _history =
+                                          DBHelper.getAllRecurringHistory();
+                                    }),
+                                child: const Text(
+                                    'Não foi possível carregar. Tentar novamente'));
+                          if (!snapshot.hasData)
+                            return const Center(
+                                child: CircularProgressIndicator());
+                          final ids = filtered.map((r) => r.id).toSet();
+                          final rows = snapshot.data!
+                              .where((h) => ids.contains(h.recurringId))
+                              .toList();
+                          final paid = rows.where((h) => h.action == 'paid');
+                          final total = paid.fold<double>(
+                              0,
+                              (s, h) =>
+                                  s + app.convertToMain(h.amount, h.currency));
+                          return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 16),
+                                    child: Text(
+                                        'Registrado como ${type == 'income' ? 'recebido' : 'pago'}: ${money(total)} • ${paid.length} ocorrências')),
+                                const Text(
+                                    'Datas de vencimento das ocorrências. Pular não é pagar.'),
+                                if (rows.isEmpty)
+                                  const Padding(
+                                      padding: EdgeInsets.all(24),
+                                      child: Text(
+                                          'Ainda não há histórico neste filtro.')),
+                                for (final h in rows.take(100))
+                                  Card(
+                                      child: ListTile(
+                                          title: Text(filtered
+                                              .firstWhere(
+                                                  (r) => r.id == h.recurringId)
+                                              .name),
+                                          subtitle: Text(
+                                              '${ptDate(h.date)} • ${h.action == 'paid' ? (type == 'income' ? 'Recebida' : 'Paga') : 'Pulada / não paga'}'),
+                                          trailing: Text(
+                                              app.settings.hideBalance
+                                                  ? '••••'
+                                                  : formatAmount(
+                                                      h.amount, h.currency)),
+                                          onTap: () => _open(
+                                              filtered.firstWhere((r) =>
+                                                  r.id == h.recurringId)))),
+                                if (rows.length > 100)
+                                  const Text(
+                                      'Mostrando as 100 ocorrências mais recentes. Total de todo o histórico deste filtro.'),
+                              ]);
+                        }),
+                ]),
+    );
+  }
+}
+
+class _MonthGroup extends StatelessWidget {
+  const _MonthGroup(
+      {required this.title,
+      required this.total,
+      required this.items,
+      required this.onOpen,
+      this.note});
+  final String title, total;
+  final String? note;
+  final List<RecurringMonthItem> items;
+  final void Function(RecurringPayment) onOpen;
+
+  String _when(RecurringMonthItem i) {
+    final state = switch (i.state) {
+      RecurringState.paid => i.income ? 'recebida' : 'paga',
+      RecurringState.late => 'atrasada',
+      RecurringState.planned => 'prevista',
+    };
+    return [
+      'Dia ${ptShortDate(i.date)}, $state',
+      if (i.onCard)
+        i.cashOn == null
+            ? 'cartão sem vencimento'
+            : 'sai do caixa em ${ptShortDate(i.cashOn!)}',
+    ].join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.read<AppProvider>();
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Row(children: [
+                Expanded(
+                    child: Text(title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600))),
+                const SizedBox(width: 8),
+                Text(total,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: NexoTones.figures)),
               ]),
-              if (shown.isEmpty)
-                const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                        'Nenhuma recorrência em aberto neste filtro. Use + para cadastrar uma conta fixa ou receita.')),
-              for (final r in shown) _RecurringTile(recurring: r),
-            ],
-            if (_view == 'ended') ...[
-              const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                      'Cronogramas concluídos. O histórico continua disponível.')),
-              if (shown.isEmpty)
-                const Text('Nenhuma recorrência encerrada neste filtro.'),
-              for (final r in shown) _RecurringTile(recurring: r),
-            ],
-            if (_view == 'future') ...[
-              const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                      'Previsão pelo calendário • não registra pagamentos')),
-              for (var offset = 0; offset < 3; offset++)
-                ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                        '${(today.month + offset - 1) % 12 + 1}/${DateTime(today.year, today.month + offset).year}'),
-                    trailing: Text(
-                        money(sum(future.where((e) =>
-                            e.date.year ==
-                                DateTime(today.year, today.month + offset)
-                                    .year &&
-                            e.date.month ==
-                                DateTime(today.year, today.month + offset)
-                                    .month))),
-                        style:
-                            const TextStyle(fontFeatures: NexoTones.figures))),
-              for (final e in future.take(80))
-                Card(
-                    child: ListTile(
-                        title: Text(e.recurring.name),
-                        subtitle: Text(
-                            '${ptDate(e.date)} • ${app.accountById(e.recurring.accountId)?.name ?? 'Conta removida'}'),
-                        trailing: Text(app.settings.hideBalance
-                            ? '••••'
-                            : formatAmount(
-                                e.amount,
-                                app
-                                        .accountById(e.recurring.accountId)
-                                        ?.currency ??
-                                    app.settings.currency)),
-                        onTap: () => _open(e.recurring))),
-              if (future.isEmpty)
-                const Text('Nenhum vencimento previsto nestes três meses.'),
-              if (future.length > 80)
-                const Text(
-                    'Exibindo os primeiros 80 vencimentos. Os totais incluem todo o período.'),
-            ],
-            if (_view == 'history')
-              FutureBuilder<List<RecurringHistoryEntry>>(
-                  future: _history,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError)
-                      return TextButton(
-                          onPressed: () => setState(() {
-                                _history = DBHelper.getAllRecurringHistory();
-                              }),
-                          child: const Text(
-                              'Não foi possível carregar. Tentar novamente'));
-                    if (!snapshot.hasData)
-                      return const Center(child: CircularProgressIndicator());
-                    final ids = filtered.map((r) => r.id).toSet();
-                    final rows = snapshot.data!
-                        .where((h) => ids.contains(h.recurringId))
-                        .toList();
-                    final paid = rows.where((h) => h.action == 'paid');
-                    final total = paid.fold<double>(0,
-                        (s, h) => s + app.convertToMain(h.amount, h.currency));
-                    return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              child: Text(
-                                  'Registrado como ${type == 'income' ? 'recebido' : 'pago'}: ${money(total)} • ${paid.length} ocorrências')),
-                          const Text(
-                              'Datas de vencimento das ocorrências. Pular não é pagar.'),
-                          if (rows.isEmpty)
-                            const Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Text(
-                                    'Ainda não há histórico neste filtro.')),
-                          for (final h in rows.take(100))
-                            Card(
-                                child: ListTile(
-                                    title: Text(filtered
-                                        .firstWhere(
-                                            (r) => r.id == h.recurringId)
-                                        .name),
-                                    subtitle: Text(
-                                        '${ptDate(h.date)} • ${h.action == 'paid' ? (type == 'income' ? 'Recebida' : 'Paga') : 'Pulada / não paga'}'),
-                                    trailing: Text(app.settings.hideBalance
-                                        ? '••••'
-                                        : formatAmount(h.amount, h.currency)),
-                                    onTap: () => _open(filtered.firstWhere(
-                                        (r) => r.id == h.recurringId)))),
-                          if (rows.length > 100)
-                            const Text(
-                                'Mostrando as 100 ocorrências mais recentes. Total de todo o histórico deste filtro.'),
-                        ]);
-                  }),
+            ),
+            if (note != null)
+              Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(note!, style: theme.textTheme.bodySmall)),
+            for (final i in items)
+              ListTile(
+                onTap: () => onOpen(i.recurring),
+                title: Text(i.recurring.name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(_when(i),
+                    style: i.state == RecurringState.late
+                        ? TextStyle(color: theme.colorScheme.error)
+                        : null),
+                trailing: Text(
+                    app.settings.hideBalance
+                        ? '••••'
+                        : formatAmount(i.amount,
+                            i.account?.currency ?? app.settings.currency),
+                    style: TextStyle(
+                        fontFeatures: NexoTones.figures,
+                        color: i.state == RecurringState.paid
+                            ? theme.colorScheme.onSurfaceVariant
+                            : null)),
+              ),
           ]),
+        ),
+      ),
     );
   }
 }
@@ -753,6 +950,102 @@ class _RecurringEditorState extends State<_RecurringEditor> {
   final _iofCtrl = TextEditingController();
   final _splitCtrl = TextEditingController();
 
+  // A pay in another currency: what arrives is calculated.
+  bool _foreign = false, _feePerUnit = false;
+  String _foreignCurrency = 'USD';
+  final _foreignAmount = TextEditingController(),
+      _foreignRate = TextEditingController(),
+      _foreignFee = TextEditingController(),
+      _foreignThenFee = TextEditingController(),
+      _foreignThenAfter = TextEditingController();
+
+  ForeignIncome? get _foreignIncome {
+    if (_type != 'income' || !_foreign) return null;
+    double? v(TextEditingController c) =>
+        double.tryParse(c.text.trim().replaceAll(',', '.'));
+    final amount = parseMoney(_foreignAmount.text), rate = v(_foreignRate);
+    if (amount == null || rate == null) return null;
+    final then = v(_foreignThenFee),
+        after = int.tryParse(_foreignThenAfter.text.trim());
+    final both = then != null && after != null && after > 0;
+    final f = ForeignIncome(
+        currency: _foreignCurrency,
+        amount: amount,
+        rate: rate,
+        fee: v(_foreignFee) ?? 0,
+        feePerUnit: _feePerUnit,
+        thenFee: both ? then : null,
+        thenAt:
+            both ? (widget.existing?.completedOccurrences ?? 0) + after : null);
+    return f.valid ? f : null;
+  }
+
+  static String _decimal(double v) =>
+      (v == v.roundToDouble() ? v.toStringAsFixed(0) : '$v')
+          .replaceAll('.', ',');
+
+  /// Fields of the pay in another currency and what reaches the account.
+  List<Widget> _foreignFields() {
+    final f = _foreignIncome;
+    final done = widget.existing?.completedOccurrences ?? 0;
+    final main = context.read<AppProvider>().settings.currency;
+    Widget number(TextEditingController c, String label, {String? helper}) =>
+        Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: TextField(
+                controller: c,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                    labelText: label, helperText: helper, helperMaxLines: 3)));
+    return [
+      SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Recebo em outra moeda'),
+          subtitle: const Text('O Nexo calcula quanto chega em reais.'),
+          value: _foreign,
+          onChanged: (v) => setState(() => _foreign = v)),
+      if (_foreign) ...[
+        SegmentedButton<String>(
+            segments: [
+              for (final c in ForeignIncome.currencies)
+                ButtonSegment(value: c, label: Text(c))
+            ],
+            selected: {
+              _foreignCurrency
+            },
+            onSelectionChanged: (v) =>
+                setState(() => _foreignCurrency = v.single)),
+        number(_foreignAmount, 'Valor em $_foreignCurrency'),
+        number(_foreignRate, 'Cotação estimada',
+            helper:
+                'Quanto vale 1 $_foreignCurrency. Mude quando quiser: só a previsão muda.'),
+        const SizedBox(height: 12),
+        SegmentedButton<bool>(segments: const [
+          ButtonSegment(value: false, label: Text('Taxa em %')),
+          ButtonSegment(value: true, label: Text('Taxa por unidade')),
+        ], selected: {
+          _feePerUnit
+        }, onSelectionChanged: (v) => setState(() => _feePerUnit = v.single)),
+        number(_foreignFee, 'Taxa atual (opcional)',
+            helper: _feePerUnit
+                ? 'Quanto cada $_foreignCurrency perde na conversão.'
+                : 'Percentual descontado do valor.'),
+        number(_foreignThenFee, 'Taxa depois (opcional)'),
+        number(_foreignThenAfter, 'Muda depois de quantos recebimentos?'),
+        Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+                f == null
+                    ? 'Informe o valor e a cotação para ver quanto chega.'
+                    : 'Chega na conta: ${formatAmount(f.netAt(done), main)}'
+                        '${f.thenAt == null ? '' : '. Com a taxa nova: ${formatAmount(f.netAt(f.thenAt!), main)}'}',
+                style: const TextStyle(fontWeight: FontWeight.w600))),
+      ],
+    ];
+  }
+
   List<String> get _split => [
         for (final n in _splitCtrl.text.split(','))
           if (n.trim().isNotEmpty) n.trim()
@@ -848,6 +1141,20 @@ class _RecurringEditorState extends State<_RecurringEditor> {
         _iofCtrl.text = '${e.iofPercent}'.replaceAll('.', ',');
       }
       _splitCtrl.text = e.splitWith.join(', ');
+      final f = e.foreign;
+      if (f != null) {
+        _foreign = true;
+        _foreignCurrency = f.currency;
+        _feePerUnit = f.feePerUnit;
+        _foreignAmount.text = _decimal(f.amount);
+        _foreignRate.text = _decimal(f.rate);
+        final left = f.thenAt == null ? 0 : f.thenAt! - e.completedOccurrences;
+        _foreignFee.text = _decimal(f.feeAt(e.completedOccurrences));
+        if (left > 0) {
+          _foreignThenFee.text = _decimal(f.thenFee!);
+          _foreignThenAfter.text = '$left';
+        }
+      }
       final parts = e.reminderTime.split(':');
       _reminderTime = TimeOfDay(
         hour: int.tryParse(parts.firstOrNull ?? '') ?? 9,
@@ -868,6 +1175,15 @@ class _RecurringEditorState extends State<_RecurringEditor> {
     _notesCtrl.dispose();
     _iofCtrl.dispose();
     _splitCtrl.dispose();
+    for (final c in [
+      _foreignAmount,
+      _foreignRate,
+      _foreignFee,
+      _foreignThenFee,
+      _foreignThenAfter
+    ]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -922,7 +1238,14 @@ class _RecurringEditorState extends State<_RecurringEditor> {
 
   Future<void> _save() async {
     setState(() => _submitted = true);
-    final amount = parseMoney(_amountCtrl.text);
+    final foreign = _foreignIncome;
+    if (_type == 'income' && _foreign && foreign == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Revise o valor, a cotação e a taxa da outra moeda.')));
+      return;
+    }
+    final amount = foreign?.netAt(widget.existing?.completedOccurrences ?? 0) ??
+        parseMoney(_amountCtrl.text);
     final frequency = int.tryParse(_frequencyCtrl.text.trim());
     final installments = int.tryParse(_installmentsCtrl.text.trim());
 
@@ -992,6 +1315,13 @@ class _RecurringEditorState extends State<_RecurringEditor> {
       earlyReminderEnabled: _reminder && _earlyReminder,
       notes: _notesCtrl.text.trim(),
       iofPercent: _type == 'expense' ? _iof : null,
+      foreign: foreign,
+      // Another first date names another next one: the change was for the old.
+      nextOnly: existing != null &&
+              existing.completedOccurrences == 0 &&
+              !DateUtils.isSameDay(existing.nextDate, _firstDate)
+          ? null
+          : existing?.nextOnly,
       splitWith:
           _type == 'expense' && _recurringType != 'installment' ? _split : [],
     );
@@ -1108,20 +1438,22 @@ class _RecurringEditorState extends State<_RecurringEditor> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
-                    controller: _amountCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'Valor por ocorrência',
-                      prefixText:
-                          '${currencyInfo(app.settings.currency).symbol} ',
-                      errorText: _submitted && (amount == null || amount <= 0)
-                          ? 'Informe um valor válido.'
-                          : null,
+                  if (_type != 'income' || !_foreign)
+                    TextField(
+                      controller: _amountCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Valor por ocorrência',
+                        prefixText:
+                            '${currencyInfo(app.settings.currency).symbol} ',
+                        errorText: _submitted && (amount == null || amount <= 0)
+                            ? 'Informe um valor válido.'
+                            : null,
+                      ),
+                      onChanged: (_) => setState(() {}),
                     ),
-                    onChanged: (_) => setState(() {}),
-                  ),
+                  if (_type == 'income') ..._foreignFields(),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -1428,4 +1760,88 @@ class _MissingDataCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Só a próxima": another day or amount for the next occurrence, without
+/// touching the rule. The ones after it stay as they are.
+Future<void> editNextOccurrence(
+    BuildContext context, AppProvider app, RecurringPayment r) async {
+  final currency =
+      app.accountById(r.accountId)?.currency ?? app.settings.currency;
+  final amount = TextEditingController(
+      text: r.nextActionAmount.toStringAsFixed(2).replaceAll('.', ','));
+  var date = r.nextActionDate;
+  String? error;
+  final result = await showDialog<NextOnly?>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setState) => AlertDialog(
+                title: const Text('Mudar só a próxima'),
+                content: SingleChildScrollView(
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                            'Pela regra: ${ptDate(r.nextDate)}${app.settings.hideBalance ? '' : ', ${formatAmount(r.amount, currency)}'}. As seguintes continuam iguais.'),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked = await showDatePicker(
+                                  context: ctx,
+                                  initialDate: date,
+                                  firstDate: DateTime(r.nextDate.year - 1),
+                                  lastDate: DateTime(r.nextDate.year + 2));
+                              if (picked != null) setState(() => date = picked);
+                            },
+                            icon: const Icon(Icons.event_outlined),
+                            label: Text(ptDate(date))),
+                        const SizedBox(height: 8),
+                        TextField(
+                            controller: amount,
+                            obscureText: app.settings.hideBalance,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                            decoration: InputDecoration(
+                                labelText: 'Valor', errorText: error)),
+                      ]),
+                ),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Cancelar')),
+                  if (r.nextOnly != null)
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx, const NextOnly()),
+                        child: const Text('Voltar à regra')),
+                  FilledButton(
+                      onPressed: () {
+                        final v = parseMoney(amount.text);
+                        if (v == null || v <= 0) {
+                          setState(() => error = 'Informe um valor.');
+                          return;
+                        }
+                        Navigator.pop(ctx, NextOnly(date: date, amount: v));
+                      },
+                      child: const Text('Salvar')),
+                ],
+              )));
+  // The dialog still draws the field while it closes.
+  WidgetsBinding.instance.addPostFrameCallback((_) => amount.dispose());
+  if (result == null) return;
+  final next = RecurringPayment.fromMap(r.toMap(),
+      skippedOccurrences: r.skippedOccurrences);
+  bool sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+  final day = result.date == null || sameDay(result.date!, r.nextDate)
+      ? null
+      : result.date;
+  final value =
+      result.amount == null || (result.amount! - r.amount).abs() < .005
+          ? null
+          : result.amount;
+  next.nextOnly =
+      day == null && value == null ? null : NextOnly(date: day, amount: value);
+  await app.updateRecurring(next);
+  if (context.mounted) showAppSnackbar(context, 'Próxima ocorrência ajustada.');
 }

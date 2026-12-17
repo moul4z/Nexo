@@ -1,3 +1,7 @@
+import 'fixed_income.dart';
+
+export 'fixed_income.dart' show FixedYield;
+
 /// Operations may explicitly link to cash. All persisted portfolio money is
 /// integer cents; quantities and unit prices use six decimal places.
 const investmentScale = 1000000;
@@ -81,6 +85,9 @@ class Investment {
   /// Reais per unit of [currency] when the price was last set; 1,000000 for
   /// reais. The value in reais is quantity × price × this.
   final int fxMicros;
+
+  /// How a fixed income asset earns; null keeps the price typed by hand.
+  final FixedYield? earns;
   const Investment(
       {required this.id,
       required this.name,
@@ -92,7 +99,8 @@ class Investment {
       this.priceSource = 'manual',
       this.archived = false,
       this.currency = 'BRL',
-      this.fxMicros = fxScale});
+      this.fxMicros = fxScale,
+      this.earns});
   bool get foreign => currency != 'BRL';
   String get country => investmentCountry(currency);
   bool get canQuote =>
@@ -117,7 +125,8 @@ class Investment {
           priceSource: priceSource ?? this.priceSource,
           archived: archived,
           currency: currency,
-          fxMicros: fxMicros ?? this.fxMicros);
+          fxMicros: fxMicros ?? this.fxMicros,
+          earns: earns);
   Map<String, Object?> toMap() => {
         'id': id,
         'name': name,
@@ -129,7 +138,8 @@ class Investment {
         'price_source': priceSource,
         'archived': archived ? 1 : 0,
         'currency': currency,
-        'fx_micros': fxMicros
+        'fx_micros': fxMicros,
+        'yield_json': earns?.encode(),
       };
   factory Investment.fromMap(Map<String, dynamic> m) {
     final item = Investment(
@@ -143,7 +153,8 @@ class Investment {
         priceSource: m['price_source'] as String,
         archived: (m['archived'] as int? ?? 0) == 1,
         currency: m['currency'] as String? ?? 'BRL',
-        fxMicros: m['fx_micros'] as int? ?? fxScale);
+        fxMicros: m['fx_micros'] as int? ?? fxScale,
+        earns: FixedYield.decode(m['yield_json']));
     item.validate();
     return item;
   }
@@ -159,9 +170,12 @@ class Investment {
         !investmentCurrencies.contains(currency) ||
         (currency == 'BRL' ? fxMicros != fxScale : fxMicros <= 0) ||
         fxMicros > 1000 * fxScale ||
-        !['manual', 'entrada', 'brapi', 'mercado'].contains(priceSource)) {
+        !['manual', 'entrada', 'brapi', 'mercado', 'rendimento']
+            .contains(priceSource) ||
+        (earns != null && foreign)) {
       throw const FormatException('Dados do investimento inválidos.');
     }
+    earns?.validate();
   }
 }
 

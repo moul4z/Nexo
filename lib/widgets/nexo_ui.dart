@@ -712,7 +712,11 @@ class NexoMonthPill extends StatelessWidget {
             tooltip: 'Mês anterior',
             onPressed: onPrevious,
             icon: const Icon(Icons.chevron_left, size: 20)),
-        Text(label, style: TextStyle(fontWeight: FontWeight.w600)),
+        Flexible(
+            child: Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w600))),
         IconButton(
             tooltip: 'Próximo mês',
             onPressed: onNext,

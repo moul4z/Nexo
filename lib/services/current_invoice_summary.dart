@@ -1,8 +1,9 @@
 import '../models/models.dart';
 import 'billing_cycle.dart';
-import 'finance_rules.dart';
+import 'card_invoices.dart';
 import 'transaction_metadata_service.dart';
 
+/// Still to pay in the invoice open on [now], in the main currency.
 double currentInvoiceRemaining({
   required Account card,
   required DateTime now,
@@ -11,19 +12,16 @@ double currentInvoiceRemaining({
   required List<Map<String, dynamic>> payments,
   required double Function(double, String) convert,
 }) {
-  final cycle = BillingCycle.forDate(now, card.statementDay, card.dueDay);
-  final key = cycle.end.toIso8601String().substring(0, 10);
-  var total = 0.0;
-  for (final tx in transactions) {
-    if (tx.accountId != card.id || !cycle.contains(tx.date)) continue;
-    if (!FinanceRules.onInvoice(tx, metadata[tx.id])) continue;
-    total += convert(tx.type == 'income' ? -tx.amount : tx.amount,
-        tx.currency.isEmpty ? card.currency : tx.currency);
-  }
-  for (final payment in payments) {
-    if (payment['card_id'] == card.id && payment['cycle_end'] == key) {
-      total -= convert((payment['amount'] as num).toDouble(), card.currency);
-    }
-  }
-  return total.clamp(0.0, double.infinity);
+  final rate = convert(1, card.currency);
+  final invoices = CardInvoices.of(
+      card: card,
+      transactions: transactions,
+      metadata: metadata,
+      payments: payments,
+      toCard: (amount, currency) =>
+          rate == 0 ? amount : convert(amount, currency) / rate);
+  return convert(
+      invoices
+          .dueOf(BillingCycle.forDate(now, card.statementDay, card.dueDay).end),
+      card.currency);
 }

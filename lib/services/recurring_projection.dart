@@ -39,15 +39,17 @@ class RecurringProjection {
       }
       final cursor = RecurringPayment.fromMap(original.toMap());
       var count = 0;
-      while (!day(cursor.nextDate).isAfter(day(until)) &&
+      while ((!day(cursor.nextDate).isAfter(day(until)) ||
+              (count == 0 && original.movedInto(day(until)))) &&
           (cursor.endDate == null ||
               !day(cursor.nextDate).isAfter(day(cursor.endDate!)))) {
         if (++count > 3660) {
           incomplete = true;
           break;
         }
+        final planned = original.plannedAt(cursor.nextDate, count - 1);
         add('recurring:${cursor.id}:${cursor.nextDate.toIso8601String()}',
-            cursor.nextDate, cursor.amount);
+            planned.date, planned.amount);
         final next = cursor.calcNextDate();
         if (!next.isAfter(cursor.nextDate)) {
           incomplete = true;

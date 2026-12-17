@@ -1,7 +1,7 @@
 import '../models/models.dart';
 import 'billing_cycle.dart';
+import 'card_invoices.dart';
 import 'daily_spending.dart';
-import 'finance_rules.dart';
 import 'transaction_metadata_service.dart';
 
 class ForecastEvent {
@@ -62,9 +62,8 @@ class CashForecast {
     })>{};
     String key(String id, DateTime d) =>
         '$id|${d.toIso8601String().substring(0, 10)}';
-    void cardPurchase(Account a, DateTime date, double amount,
+    void addToInvoice(Account a, BillingCycle cycle, double amount,
         {bool estimate = false}) {
-      final cycle = BillingCycle.forDate(date, a.statementDay, a.dueDay);
       if (cycle.due == null) return;
       final k = key(a.id, cycle.end);
       invoices[k] = (
@@ -75,23 +74,35 @@ class CashForecast {
       );
     }
 
+    void cardPurchase(Account a, DateTime date, double amount,
+            {bool estimate = false}) =>
+        addToInvoice(
+            a, BillingCycle.forDate(date, a.statementDay, a.dueDay), amount,
+            estimate: estimate);
+
+    // What is entered on the cards, already without what was paid.
+    final credit = <String, double>{};
+    for (final a in accounts.where((a) => a.type == 'credit')) {
+      final rate = convert(1, a.currency);
+      final entered = CardInvoices.of(
+          card: a,
+          transactions: transactions,
+          metadata: metadata,
+          payments: invoicePayments,
+          toCard: (amount, currency) =>
+              rate == 0 ? amount : convert(amount, currency) / rate);
+      credit[a.id] = entered.credit;
+      for (final i in entered.invoices) {
+        if (i.due > 0) addToInvoice(a, i.cycle, i.due);
+      }
+    }
+
     for (final tx in transactions) {
       final a = byId[tx.accountId];
       if (a == null) continue;
       final m = metadata[tx.id] ?? TransactionMetadata(transactionId: tx.id);
       final signed = tx.type == 'income' ? tx.amount : -tx.amount;
-      if (a.type == 'credit') {
-        if (FinanceRules.onInvoice(tx, m)) {
-          final currency = tx.currency.isEmpty ? a.currency : tx.currency;
-          final rate = convert(1, a.currency);
-          cardPurchase(
-              a,
-              tx.date,
-              currency == a.currency || rate == 0
-                  ? -signed
-                  : convert(-signed, currency) / rate);
-        }
-      } else if (m.isPending && m.affectsBalance && cash(a)) {
+      if (m.isPending && m.affectsBalance && cash(a)) {
         final date = day(m.dueDate ?? tx.date);
         if (!date.isAfter(end))
           events.add(ForecastEvent(
@@ -135,22 +146,24 @@ class CashForecast {
         }
       }
       var count = 0;
-      while (!day(r.nextDate).isAfter(end) &&
+      while ((!day(r.nextDate).isAfter(end) ||
+              (count == 0 && original.movedInto(end))) &&
           (r.endDate == null || !day(r.nextDate).isAfter(day(r.endDate!)))) {
         if (++count > 3660) {
           warnings.add('Revise as ocorrências antigas de ${r.name}.');
           break;
         }
         final id = 'recurring:${r.id}:${r.nextDate.toIso8601String()}';
-        if (!ids.contains(id)) {
+        final next = original.plannedAt(r.nextDate, count - 1);
+        if (!ids.contains(id) && !day(next.date).isAfter(end)) {
           // With the IOF of a purchase abroad, when the person set one.
           final amount =
-              r.paymentType == 'income' ? r.amount : -r.forecastAmount;
+              r.paymentType == 'income' ? next.amount : -r.withIof(next.amount);
           if (a.type == 'credit') {
-            cardPurchase(a, r.nextDate, -amount);
+            cardPurchase(a, next.date, -amount);
           } else {
             events.add(ForecastEvent(
-                date: day(r.nextDate),
+                date: day(next.date),
                 title: r.name,
                 accountId: a.id,
                 kind: 'recurring',
@@ -159,9 +172,9 @@ class CashForecast {
                 amount: amount));
           }
         }
-        final next = r.calcNextDate();
-        if (!next.isAfter(r.nextDate)) break;
-        r.nextDate = next;
+        final following = r.calcNextDate();
+        if (!following.isAfter(r.nextDate)) break;
+        r.nextDate = following;
       }
     }
     for (final a
@@ -208,17 +221,16 @@ class CashForecast {
         }
       }
     }
-    final paid = <String, double>{};
-    for (final p in invoicePayments) {
-      final k = '${p['card_id']}|${p['cycle_end']}';
-      paid[k] = (paid[k] ?? 0) + (p['amount'] as num).toDouble();
-    }
-    for (final entry in invoices.entries) {
-      final inv = entry.value;
+    for (final inv in invoices.values.toList()
+      ..sort((a, b) => a.cycle.end.compareTo(b.cycle.end))) {
       if (inv.card.excludeFromTotal || inv.cycle.due!.isAfter(end)) continue;
-      final remaining = (inv.amount - (paid[entry.key] ?? 0))
-          .clamp(0.0, double.infinity)
-          .toDouble();
+      // Money paid beyond what is entered covers what is still to come.
+      final double left = credit[inv.card.id] ?? 0;
+      final covered =
+          left.clamp(0.0, inv.amount.clamp(0.0, double.infinity)).toDouble();
+      credit[inv.card.id] = left - covered;
+      final remaining =
+          (inv.amount - covered).clamp(0.0, double.infinity).toDouble();
       if (remaining < 0.005) continue;
       final linked = byId[inv.card.linkedAccountId];
       if (linked != null && !cash(linked)) {

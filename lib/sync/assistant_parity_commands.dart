@@ -1,4 +1,5 @@
 import '../database/db_helper.dart';
+import '../investments/fixed_income.dart';
 import '../investments/investment_models.dart';
 import '../investments/investment_repository.dart';
 import '../models/models.dart';
@@ -493,7 +494,10 @@ class AssistantParityCommands {
           }
           next.categoryId = c.id;
         }
-        if (a['next_date'] != null) next.nextDate = _day(a['next_date']);
+        if (a['next_date'] != null) {
+          next.nextDate = _day(a['next_date']);
+          next.nextOnly = null; // it was about the old date
+        }
         if (a.containsKey('end_date')) {
           next.endDate = a['end_date'] == null ? null : _day(a['end_date']);
         }
@@ -518,6 +522,27 @@ class AssistantParityCommands {
             throw ArgumentError('IOF inválido.');
           }
           next.iofPercent = iof == 0 ? null : iof;
+        }
+        if (a.containsKey('foreign')) {
+          final f = a['foreign'] == null
+              ? null
+              : ForeignIncome.fromJson(
+                  Map<String, dynamic>.from(a['foreign'] as Map));
+          if (f != null && (!f.valid || next.paymentType != 'income')) {
+            throw ArgumentError('Receita em outra moeda inválida.');
+          }
+          next.foreign = f;
+          if (f != null) next.amount = f.netAt(next.completedOccurrences);
+        }
+        if (a.containsKey('next_only')) {
+          final o = a['next_only'] as Map?;
+          next.nextOnly = o == null
+              ? null
+              : NextOnly(
+                  date: o['date'] == null ? null : _day(o['date']),
+                  amount: o['amount_cents'] == null
+                      ? null
+                      : _reais(o['amount_cents']));
         }
         if (a.containsKey('split_with')) {
           final people = a['split_with'] as List?;
@@ -551,7 +576,10 @@ class AssistantParityCommands {
         await investments.edit(a['id'] as String,
             name: a['name'] as String?,
             ticker: a['ticker'] as String?,
-            institution: a['institution'] as String?);
+            institution: a['institution'] as String?,
+            earns: assistantYield(a['yield']),
+            clearEarns: a.containsKey('yield') && a['yield'] == null);
+        await FixedIncomeRefresh.run(repository: investments);
         await app.refreshInvestmentCash();
         return {'message': 'Dados do ativo corrigidos.'};
       case 'investment.event':

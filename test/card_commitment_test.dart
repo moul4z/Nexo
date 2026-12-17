@@ -81,8 +81,18 @@ void main() {
               source: 'transfer:payment')
         },
         payments: [
-          {'card_id': 'card', 'cycle_end': '2026-10-20', 'amount': 200},
-          {'card_id': 'card', 'cycle_end': '2026-09-20', 'amount': 999}
+          {
+            'id': 'payment',
+            'card_id': 'card',
+            'cycle_end': '2026-10-20',
+            'amount': 200
+          },
+          {
+            'id': 'old',
+            'card_id': 'card',
+            'cycle_end': '2026-09-20',
+            'amount': 900
+          }
         ],
         convert: convert);
     expect(remaining, 350);

@@ -25,7 +25,7 @@ class NewerDatabaseException implements Exception {
 
 class DBHelper {
   static Database? _db;
-  static const int _version = 31;
+  static const int _version = 32;
 
   /// Public accessor for the current DB/backup schema version, so UI code
   /// (e.g. the Backup screen) never has to hardcode a copy that can drift
@@ -583,6 +583,7 @@ class DBHelper {
     }
     // Last: it copies every column the steps above may have just added.
     if (oldV < 31) await schema31(db);
+    if (oldV < 32) await schema32(db);
   }
 
   static Future<void> _ensureFinanceSchema(Database db) async {
@@ -873,6 +874,7 @@ class DBHelper {
     await schema29(db);
     await schema30(db);
     await schema31(db); // the operations are born with the events
+    await schema32(db);
     await _insertDefaults(db);
   }
 
@@ -911,6 +913,22 @@ class DBHelper {
     await add('recurring_payments', 'split_json', 'TEXT');
     await add('accounts', 'interest_monthly_percent', 'REAL');
     await add('budgets', 'subcategory', "TEXT NOT NULL DEFAULT ''");
+  }
+
+  /// 1.20: only adds columns, all synced: a pay in another currency, a
+  /// different day or amount for one occurrence, and how a fixed income
+  /// asset earns.
+  static Future<void> schema32(DatabaseExecutor db) async {
+    for (final (table, column) in const [
+      ('recurring_payments', 'foreign_json'),
+      ('recurring_payments', 'override_json'),
+      ('investments', 'yield_json'),
+    ]) {
+      final columns = await db.rawQuery('PRAGMA table_info($table)');
+      if (!columns.any((c) => c['name'] == column)) {
+        await db.execute('ALTER TABLE $table ADD COLUMN $column TEXT');
+      }
+    }
   }
 
   /// 1.19: only adds a column, local to this device. The bank stopped

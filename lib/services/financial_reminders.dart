@@ -51,12 +51,16 @@ class ReminderPlanner {
         'recurring' => 'recurring',
         _ => event.amount >= 0 ? 'income' : 'bills'
       };
-      if (prefs[type] != true) continue;
+      // A pay that repeats follows the switch of the incomes too.
+      final pay = type == 'recurring' && event.amount > 0;
+      if (prefs[type] != true && !(pay && prefs['income'] == true)) continue;
       final body = switch (type) {
         'closing' => 'Um cartão fecha hoje. Confira a agenda.',
         'invoice' => 'Há uma fatura aguardando pagamento. Confira a agenda.',
         'income' => 'Há uma receita prevista. Confirme o recebimento no Nexo.',
-        'recurring' => 'Há uma ocorrência aguardando sua confirmação.',
+        'recurring' => pay
+            ? 'Há um recebimento previsto para hoje. Confirme no Nexo quando cair.'
+            : 'Há uma ocorrência aguardando sua confirmação.',
         _ => 'Há uma conta a vencer. Confira a agenda.'
       };
       final offsets = (type == 'bills' || type == 'invoice')
@@ -71,7 +75,9 @@ class ReminderPlanner {
           event.date.isBefore(DateTime(now.year, now.month, now.day)))
         add(
             'overdue:${event.kind}:${event.id}',
-            'Há um compromisso em aberto. Revise a agenda do Nexo.',
+            pay
+                ? 'Um recebimento esperado ainda não foi registrado. Confira se o dinheiro caiu.'
+                : 'Há um compromisso em aberto. Revise a agenda do Nexo.',
             now.add(const Duration(days: 1)),
             0);
     }
@@ -224,7 +230,8 @@ class FinancialReminders {
               e.kind != 'recurring' ||
               app.recurring.any((r) =>
                   r.id == e.id &&
-                  r.reminderEnabled &&
+                  (r.reminderEnabled ||
+                      e.amount > 0 && prefs['income'] == true) &&
                   DateTime(r.nextActionDate.year, r.nextActionDate.month,
                           r.nextActionDate.day) ==
                       e.date))
