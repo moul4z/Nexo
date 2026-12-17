@@ -213,12 +213,19 @@ class _EnvelopeTile extends StatelessWidget {
           Row(children: [
             Icon(line.def.icon, size: 16, color: line.def.color),
             const SizedBox(width: 6),
-            Expanded(
-                child: Text(line.def.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+            Expanded(child: Builder(builder: (context) {
+              final name = Text(line.def.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600));
+              // "Liberdade financeira" fits whole on a 375-wide phone.
+              return status != null
+                  ? name
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: name);
+            })),
             // Beside the name, which gives way first: the status is never
             // cut ("132% · pa…" beside the goal, on a 412-wide phone).
             if (status != null) ...[
