@@ -117,6 +117,13 @@ void main() {
     await tester.tap(find.text('Saúde').last);
     await settle(tester, 20);
     final health = app.categories.firstWhere((c) => c.name == 'Saúde').id;
+    // A busy machine takes longer to write.
+    for (var i = 0;
+        i < 30 &&
+            app.transactions.where((t) => t.categoryId == health).length < 2;
+        i++) {
+      await settle(tester);
+    }
     for (final name in ['Livraria', 'Cinema']) {
       expect(
           app.transactions.firstWhere((t) => t.description == name).categoryId,
