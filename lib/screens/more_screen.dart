@@ -23,6 +23,7 @@ import 'sync_settings_screen.dart';
 import 'wishlist_screen.dart';
 
 import 'agenda_screen.dart';
+import 'compare_fixed_income_screen.dart';
 import 'panorama_screen.dart';
 import 'savings_screen.dart';
 import 'notification_inbox_screen.dart';
@@ -100,6 +101,11 @@ class MoreScreen extends StatelessWidget {
           label: 'Comparar compra',
           sub: 'À vista, parcelado, financiado ou consórcio: o que cabe',
           screen: ComparePurchaseScreen()),
+      const _Item(
+          icon: Icons.percent_rounded,
+          label: 'Comparar renda fixa',
+          sub: 'CDB, LCI, LCA e Tesouro, já sem o imposto',
+          screen: CompareFixedIncomeScreen()),
       const _Item(
           icon: Icons.pie_chart_outline_rounded,
           label: 'Dividir a sobra',
@@ -207,6 +213,7 @@ class MoreScreen extends StatelessWidget {
             'Dividir a sobra',
             'Simular',
             'Comparar compra',
+            'Comparar renda fixa',
             'Mês em revisão',
           ],
           'Organizar e proteger': [

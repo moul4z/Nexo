@@ -1100,6 +1100,29 @@ await test('find_savings and the new parts of get_overview: shared case', async 
   assert.equal(q.items.length, 0);
 });
 
+await test('compare_fixed_income: shared cases, the Treasury file and what is refused', async () => {
+  const { compareOffer, parseTreasury } = await import('../supabase/functions/nexo-mcp/offers.ts');
+  const d = JSON.parse(await readFile(new URL('../test/fixtures/offers_cases.json', import.meta.url), 'utf8'));
+  for (const c of d.cases) {
+    const r = compareOffer(c.offer, c.cents, c.days, d.market, c.today);
+    r.net_year = Number(r.net_year.toFixed(4)); r.cdb_equivalent = Number(r.cdb_equivalent.toFixed(4));
+    assert.deepEqual(r, c.expected, c.name);
+  }
+  const csv = 'Tipo;V;B;C;V;PC;PV;PB\r\nTesouro Selic;01/03/2031;16/12/2026;0,11;0,12;1;1;1\r\nTesouro Prefixado com Juros Semestrais;01/01/2037;16/12/2026;14,32;14,44;1;1;1\r\n' +
+    'Tesouro IPCA+;15/05/2029;16/12/2026;7,08;7,20;1;1;1\r\nTesouro IPCA+;15/05/2029;15/12/2026;7,01;7,20;1;1;1\r\nTesouro Pre';
+  const t = parseTreasury(csv);
+  assert.deepEqual([t.day, t.offers.map((o) => [o.label, o.index, o.rate])], ['2026-12-16', [['Tesouro IPCA+ 2029', 'ipca', 7.08], ['Tesouro Selic 2031', 'selic_plus', 0.11]]]);
+  const q = queue();
+  q.deps.openRates = async () => ({ on: today, treasury: t, market: d.market });
+  const r = await act(q, 'compare_fixed_income', { amount: 1000, offers: [{ kind: 'lci', index: 'cdi', rate: 95, label: 'Banco Exemplo' }] }, everything);
+  assert.deepEqual([r.results.length, r.results[0].name], [3, 'Banco Exemplo']);
+  assert.equal((await act(q, 'compare_fixed_income', { amount: 1000, any_day_only: true, offers: [{ kind: 'lci', index: 'cdi', rate: 95 }] }, everything)).results.length, 2);
+  for (const bad of [{}, { amount: 0 }, { amount: 10, months: 1.5 }, { amount: 10, offers: [{ kind: 'cdb', index: 'pre', rate: 102 }] }, { amount: 10, offers: [{ kind: 'x', index: 'pre', rate: 10 }] }]) {
+    await assert.rejects(act(q, 'compare_fixed_income', bad, everything), JSON.stringify(bad));
+  }
+  assert.equal(q.items.length, 0);
+});
+
 const { readWish, decodeWish, wishTotal } = await import('../supabase/functions/nexo-mcp/wish.ts');
 await test('wishlist research: shared cases, prices recorded and refused', async () => {
   const { minBuildFor } = await import('../supabase/functions/nexo-mcp/queue.ts');

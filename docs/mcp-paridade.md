@@ -60,6 +60,7 @@ Legenda: **ok** cobre o que a tela faz, com os mesmos números e as mesmas regra
 | Contas: criar, alterar, excluir | add_account, update_account, delete_account | ok | conta de pagamento, mínimo, lembrete, total dos bancos, cor |
 | Conferir saldo com o banco | get_bank_accounts, adjust_account_balance | ok | soma várias contas do banco vinculadas à mesma do Nexo |
 | Conferir com o banco, item a item | reconcile_account | ok | o que está no banco e não no Nexo, e o contrário; quanto da diferença isso explica |
+| Comparar renda fixa | compare_fixed_income (só leitura) | ok | 1.21: CDB, LCI/LCA, CRI/CRA e Tesouro do dia, líquidos, com o equivalente em % do CDI |
 | Panorama e onde economizar | get_overview, find_savings (só leitura) | ok | 1.21: reserva em meses, dívidas, desejos, juros e tarifas, contas fixas por ano, acima do costume, custo da conversão |
 | Faturamento do ano contra o teto do MEI | get_yearly_revenue (só leitura) | ok | 1.20: recebido, previsto pelas recorrentes e teto proporcional no ano da abertura |
 | "No banco está X": conferir vários saldos e a fatura | check_balances (só leitura) | ok | 1.20: diferença por conta, o que explica e o que sobra |

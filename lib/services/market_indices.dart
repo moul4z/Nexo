@@ -11,6 +11,7 @@ class IndexReading {
       {required this.ipca12m,
       required this.selic,
       required this.ptax,
+      this.cdi,
       required this.at});
 
   /// IPCA accumulated over the last 12 months, in percent (e.g. 4.32).
@@ -18,6 +19,9 @@ class IndexReading {
 
   /// Selic target rate, percent a year.
   final double? selic;
+
+  /// CDI, percent a year.
+  final double? cdi;
 
   /// PTAX sale rate, BRL per USD.
   final double? ptax;
@@ -27,12 +31,14 @@ class IndexReading {
         'ipca12m': ipca12m,
         'selic': selic,
         'ptax': ptax,
+        'cdi': cdi,
         'at': at.toIso8601String()
       };
   static IndexReading fromJson(Map<String, dynamic> j) => IndexReading(
       ipca12m: (j['ipca12m'] as num?)?.toDouble(),
       selic: (j['selic'] as num?)?.toDouble(),
       ptax: (j['ptax'] as num?)?.toDouble(),
+      cdi: (j['cdi'] as num?)?.toDouble(),
       at: DateTime.tryParse(j['at'] as String? ?? '') ?? DateTime(2000));
 }
 
@@ -71,16 +77,19 @@ class MarketIndices {
       }
     }
     final now = _now();
-    if (!force && cached != null && now.difference(cached.at) < _ttl)
-      return cached;
+    if (!force &&
+        cached != null &&
+        raw!.contains('"cdi"') && // Kept before 1.21 had no CDI.
+        now.difference(cached.at) < _ttl) return cached;
     final client = _clientFactory();
     try {
       final ipca = await _ipca12m(client, now) ?? cached?.ipca12m;
       final selic = await _selic(client, now) ?? cached?.selic;
+      final cdi = await _cdi(client, now) ?? cached?.cdi;
       final ptaxValue = await _ptax(client, now) ?? cached?.ptax;
       if (ipca == null && selic == null && ptaxValue == null) return cached;
-      final reading =
-          IndexReading(ipca12m: ipca, selic: selic, ptax: ptaxValue, at: now);
+      final reading = IndexReading(
+          ipca12m: ipca, selic: selic, ptax: ptaxValue, cdi: cdi, at: now);
       await prefs.setString(_key, jsonEncode(reading.toJson()));
       return reading;
     } finally {
@@ -129,6 +138,15 @@ class MarketIndices {
         await _series(client, 432, now.subtract(const Duration(days: 20)), now);
     if (rows == null || rows.isEmpty) return null;
     return _num(rows.last['valor']);
+  }
+
+  /// Series 4389: the CDI of the day, already in percent a year.
+  Future<double?> _cdi(http.Client client, DateTime now) async {
+    final rows = await _series(
+        client, 4389, now.subtract(const Duration(days: 20)), now);
+    if (rows == null || rows.isEmpty) return null;
+    final v = _num(rows.last['valor']);
+    return v != null && v > 0 && v < 100 ? v : null;
   }
 
   /// Walks back up to 7 days to find the last business day with a rate.

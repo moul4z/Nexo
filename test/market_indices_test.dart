@@ -73,7 +73,7 @@ void main() {
     await m.read();
     final before = hits.length;
     await m.read();
-    expect(hits.length, before, reason: 'cached');
+    expect(hits.length, before, reason: 'cached, even with one index missing');
     await m.read(force: true);
     expect(hits.length, greaterThan(before));
   });

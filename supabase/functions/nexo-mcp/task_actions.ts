@@ -1,7 +1,7 @@
 // Tools by task, not by table: the whole picture in one call, the check of
 // what the person typed against the bank, and the comparison of ways to pay
 // for something big. All of them only read.
-import { cents, day, isNeutral, type Ledger, meta, metadataIndex, money, num, text } from "./finance.ts";
+import { cents, day, isCalendarDay, isNeutral, type Ledger, meta, metadataIndex, money, num, text } from "./finance.ts";
 import { balanceCents, ToolInputError, type ToolDefinition } from "./tools.ts";
 import { addMonths, cardInvoices, cycleFor, planned } from "./invoices.ts";
 import { dailyAverage, projection, walk } from "./cash.ts";
@@ -9,6 +9,7 @@ import { recurringMonth } from "./recurring.ts";
 import { sharedSettings } from "./settings.ts";
 import { classValues, contributionSplit, goalInvested } from "./portfolio.ts";
 import type { ActionDeps } from "./actions.ts";
+import { compareOffer, type MarketRates, type Offer, openRates } from "./offers.ts";
 import { feeKinds, findSavings } from "./savings.ts";
 import { decodeWish, readWish, wishTotal } from "./wish.ts";
 
@@ -35,7 +36,7 @@ function cardDays(l: Ledger, id: string, today: string) {
   };
 }
 
-export const readOnlyTask = new Set(["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue", "plan_contribution", "find_savings"]);
+export const readOnlyTask = new Set(["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue", "plan_contribution", "find_savings", "compare_fixed_income"]);
 
 export const taskActions: (ToolDefinition & { destructive?: boolean })[] = [
   {
@@ -94,6 +95,29 @@ export const taskActions: (ToolDefinition & { destructive?: boolean })[] = [
       "pessoa e com IOF), juros, IOF, tarifas e seguros do banco em 12 meses, categorias acima do costume (30 dias contra a média dos 90 " +
       "anteriores) e quanto custa converter o salário em outra moeda. Só números: aponte repetidas e sem uso e pergunte antes de encerrar.",
     inputSchema: obj({}),
+  },
+  {
+    name: "compare_fixed_income", title: "Comparar renda fixa",
+    description:
+      "CDB, LCI/LCA, CRI/CRA e Tesouro lado a lado para um valor e um prazo, já sem imposto, IOF e custódia, com o equivalente em % do " +
+      "CDI de um CDB. As taxas do Tesouro Direto (Tesouro Transparente), o CDI e o IPCA (Banco Central) vêm sozinhos; as de banco entram em " +
+      "offers, com as taxas que a pessoa viu ou que você achou na web (diga a fonte e a data). Supõe que os juros fiquem como estão. " +
+      "É conta, não recomendação: mostre prazo, cobertura do FGC e resgate, e deixe a escolha com a pessoa. Não grava nada.",
+    inputSchema: obj({
+      amount: { ...positive, description: "Quanto vai aplicar, em reais" },
+      months: { type: "integer", minimum: 1, maximum: 120, description: "Por quantos meses. Padrão 12" },
+      any_day_only: { type: "boolean", description: "Só o que resgata a qualquer dia (reserva de emergência)" },
+      offers: {
+        type: "array", maxItems: 20,
+        items: obj({
+          kind: { type: "string", enum: ["cdb", "lci", "cri"], description: "cdb também vale para RDB e caixinha; lci para LCA; cri para CRA" },
+          index: { type: "string", enum: ["cdi", "pre", "ipca"] },
+          rate: { type: "number", exclusiveMinimum: 0, maximum: 300, description: "cdi: % do CDI (102). pre e ipca: % ao ano" },
+          label: { type: "string", maxLength: 60, description: "Banco e produto" },
+          maturity: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" }, daily_liquidity: { type: "boolean" },
+        }, ["kind", "index", "rate"]),
+      },
+    }, ["amount"]),
   },
   {
     name: "compare_purchase", title: "Comparar formas de comprar",
@@ -299,6 +323,49 @@ export async function callTaskAction(name: string, args: Args, l: Ledger, today:
         queue: q ? { pending: q.pending, waiting_for_app_update: Number(q.waiting_for_update ?? 0) > 0 || undefined } : undefined,
         note: "next_30_days usa recorrentes, pendentes e faturas, sem o gasto do dia a dia (get_cash_projection com daily_spending inclui). " +
           "Recorrente prevista não é dinheiro em conta.",
+      };
+    }
+    case "compare_fixed_income": {
+      only(args, ["amount", "months", "any_day_only", "offers"]);
+      const amount = cents(number(args.amount, "amount", 0.01, 1e9));
+      const months = args.months === undefined ? 12 : number(args.months, "months", 1, 120);
+      if (!Number.isInteger(months)) throw new ToolInputError("months deve ser um número inteiro.");
+      if (args.any_day_only !== undefined && typeof args.any_day_only !== "boolean") throw new ToolInputError("any_day_only deve ser verdadeiro ou falso.");
+      const raw = args.offers ?? [];
+      if (!Array.isArray(raw) || raw.length > 20) throw new ToolInputError("offers: até 20 ofertas.");
+      const offers = raw.map((v): Offer => {
+        const o = v as Args;
+        if (!o || typeof o !== "object" || Array.isArray(o)) throw new ToolInputError("Cada oferta é um objeto com kind, index e rate.");
+        only(o, ["kind", "index", "rate", "label", "maturity", "daily_liquidity"]);
+        if (!["cdb", "lci", "cri"].includes(o.kind as string)) throw new ToolInputError("kind deve ser cdb, lci ou cri.");
+        if (!["cdi", "pre", "ipca"].includes(o.index as string)) throw new ToolInputError("index deve ser cdi, pre ou ipca.");
+        if (o.maturity !== undefined && !isCalendarDay(o.maturity)) throw new ToolInputError("maturity deve ser AAAA-MM-DD.");
+        if (o.label !== undefined && (typeof o.label !== "string" || o.label.length > 60)) throw new ToolInputError("label: até 60 caracteres.");
+        if (o.daily_liquidity !== undefined && typeof o.daily_liquidity !== "boolean") throw new ToolInputError("daily_liquidity deve ser verdadeiro ou falso.");
+        return {
+          kind: o.kind as string, index: o.index as string, rate: number(o.rate, "rate", 0.01, o.index === "cdi" ? 300 : 40),
+          label: o.label as string | undefined, maturity: o.maturity as string | undefined, daily_liquidity: o.daily_liquidity as boolean | undefined,
+        };
+      });
+      const open = await (deps.openRates ?? openRates)(today);
+      if (!open.market) throw new ToolInputError("O Banco Central não respondeu agora (CDI e IPCA). Tente de novo em alguns minutos.");
+      const days = Math.round((Date.parse(addMonths(today, months, Number(today.slice(8, 10)))) - Date.parse(today)) / 86400000);
+      const round = (v: number) => Math.round(v * 100) / 100;
+      const all = [...offers, ...(open.treasury?.offers ?? [])].filter((o) => args.any_day_only !== true || o.daily_liquidity)
+        .map((o) => ({ o, r: compareOffer(o, amount, days, open.market as MarketRates, today) })).sort((a, b) => b.r.net - a.r.net);
+      return {
+        amount: money(amount), days, cdi_percent: open.market.cdi, ipca_12_months_percent: open.market.ipca,
+        treasury_rates_of: open.treasury?.day ?? null,
+        results: all.map(({ o, r }) => ({
+          name: o.label || { cdb: "CDB", lci: "LCI/LCA", cri: "CRI/CRA" }[o.kind], kind: o.kind, index: o.index, rate: o.rate, maturity: o.maturity,
+          net: money(r.net), gain: money(r.net - amount), net_percent_a_year: round(r.net_year), same_as_cdb_percent_of_cdi: round(r.cdb_equivalent),
+          taxes: money(r.taxes), custody_fee: r.fee ? money(r.fee) : undefined, any_day: o.daily_liquidity === true,
+          guarantee: o.kind === "tesouro" ? "Tesouro Nacional" : o.kind === "cri" ? "sem FGC" : "FGC até R$ 250 mil por instituição",
+          warning: r.before_maturity ? "Vence depois do prazo: vendendo antes, o preço do dia pode dar menos."
+            : r.after_maturity ? "Vence antes do prazo: o resto depende da taxa que houver." : undefined,
+        })),
+        note: (open.treasury ? "" : "As taxas do Tesouro não vieram agora. ") + "Estimativa com os juros de hoje. LCI, LCA, CRI e CRA emitidas até " +
+          "31/12/2026 são isentas; de 2027 em diante pagam 5% (Lei 15.588/2026). Não é recomendação.",
       };
     }
     case "find_savings": {

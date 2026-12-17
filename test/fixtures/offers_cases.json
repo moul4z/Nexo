@@ -1,0 +1,187 @@
+{
+ "comment": "Renda fixa lado a lado, em centavos. test/fixed_income_offers_test.dart e tool/test_nexo_mcp.mjs leem os mesmos casos. Taxas de exemplo.",
+ "market": {
+  "cdi": 13.65,
+  "ipca": 4.5
+ },
+ "cases": [
+  {
+   "name": "CDB 100% no primeiro semestre",
+   "offer": {
+    "kind": "cdb",
+    "index": "cdi",
+    "rate": 100,
+    "daily_liquidity": true
+   },
+   "cents": 100000,
+   "days": 180,
+   "today": "2026-12-17",
+   "expected": {
+    "gross": 106513,
+    "taxes": 1466,
+    "fee": 0,
+    "net": 105047,
+    "net_year": 10.5016,
+    "cdb_equivalent": 100,
+    "before_maturity": false,
+    "after_maturity": false
+   }
+  },
+  {
+   "name": "LCI isenta em 2026",
+   "offer": {
+    "kind": "lci",
+    "index": "cdi",
+    "rate": 90
+   },
+   "cents": 1000000,
+   "days": 365,
+   "today": "2026-12-17",
+   "expected": {
+    "gross": 1122054,
+    "taxes": 0,
+    "fee": 0,
+    "net": 1122054,
+    "net_year": 12.2054,
+    "cdb_equivalent": 107.8326,
+    "before_maturity": false,
+    "after_maturity": false
+   }
+  },
+  {
+   "name": "a mesma LCI emitida em 2027",
+   "offer": {
+    "kind": "lci",
+    "index": "cdi",
+    "rate": 90
+   },
+   "cents": 1000000,
+   "days": 365,
+   "today": "2027-01-04",
+   "expected": {
+    "gross": 1122054,
+    "taxes": 6103,
+    "fee": 0,
+    "net": 1115951,
+    "net_year": 11.5951,
+    "cdb_equivalent": 102.7788,
+    "before_maturity": false,
+    "after_maturity": false
+   }
+  },
+  {
+   "name": "Tesouro Selic até 10 mil não paga custódia",
+   "offer": {
+    "kind": "tesouro",
+    "index": "selic_plus",
+    "rate": 0.05,
+    "maturity": "2029-03-01",
+    "daily_liquidity": true
+   },
+   "cents": 500000,
+   "days": 365,
+   "today": "2026-12-17",
+   "expected": {
+    "gross": 568534,
+    "taxes": 11993,
+    "fee": 0,
+    "net": 556541,
+    "net_year": 11.3081,
+    "cdb_equivalent": 100.3908,
+    "before_maturity": false,
+    "after_maturity": false
+   }
+  },
+  {
+   "name": "Tesouro Selic acima de 10 mil",
+   "offer": {
+    "kind": "tesouro",
+    "index": "selic_plus",
+    "rate": 0.05,
+    "maturity": "2029-03-01",
+    "daily_liquidity": true
+   },
+   "cents": 5000000,
+   "days": 365,
+   "today": "2026-12-17",
+   "expected": {
+    "gross": 5685341,
+    "taxes": 119935,
+    "fee": 8685,
+    "net": 5556721,
+    "net_year": 11.1344,
+    "cdb_equivalent": 98.9419,
+    "before_maturity": false,
+    "after_maturity": false
+   }
+  },
+  {
+   "name": "prefixado vendido antes do vencimento",
+   "offer": {
+    "kind": "tesouro",
+    "index": "pre",
+    "rate": 13.57,
+    "maturity": "2031-01-01",
+    "daily_liquidity": true
+   },
+   "cents": 1000000,
+   "days": 730,
+   "today": "2026-12-17",
+   "expected": {
+    "gross": 1289814,
+    "taxes": 43472,
+    "fee": 4580,
+    "net": 1241762,
+    "net_year": 11.4344,
+    "cdb_equivalent": 97.8134,
+    "before_maturity": true,
+    "after_maturity": false
+   }
+  },
+  {
+   "name": "IPCA+ por cinco anos",
+   "offer": {
+    "kind": "tesouro",
+    "index": "ipca",
+    "rate": 7.08,
+    "maturity": "2029-05-15",
+    "daily_liquidity": true
+   },
+   "cents": 1000000,
+   "days": 1825,
+   "today": "2026-12-17",
+   "expected": {
+    "gross": 1754378,
+    "taxes": 113157,
+    "fee": 13772,
+    "net": 1627449,
+    "net_year": 10.2304,
+    "cdb_equivalent": 86.4092,
+    "before_maturity": false,
+    "after_maturity": true
+   }
+  },
+  {
+   "name": "resgate em 10 dias paga IOF",
+   "offer": {
+    "kind": "cdb",
+    "index": "cdi",
+    "rate": 102,
+    "daily_liquidity": true
+   },
+   "cents": 1000000,
+   "days": 10,
+   "today": "2026-12-17",
+   "expected": {
+    "gross": 1003582,
+    "taxes": 2638,
+    "fee": 0,
+    "net": 1000944,
+    "net_year": 3.5035,
+    "cdb_equivalent": 102,
+    "before_maturity": false,
+    "after_maturity": false
+   }
+  }
+ ]
+}

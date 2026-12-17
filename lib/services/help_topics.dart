@@ -84,6 +84,8 @@ const helpTopics = [
       'Em "Dividir a sobra" o Nexo soma as recorrentes que entram, tira as que saem e o gasto do dia a dia, e mostra o que sobra. Você escolhe a % de cada objetivo; o resto fica livre. É uma previsão: nada é movido sozinho.'),
   HelpTopic('Planejar', 'Como comparar à vista, parcelado e financiado?',
       'Em "Comparar compra", informe o preço e as condições de cada proposta. O Nexo mostra a parcela, o total pago, o custo acima do preço e quanto sobra por mês. Os juros são os que você informar.'),
+  HelpTopic('Investir', 'Como comparar CDB, LCI e Tesouro?',
+      'Em Mais, Comparar renda fixa. Digite o valor e o prazo: a lista mostra quanto sobra de cada um depois do imposto e das taxas, se os juros ficarem como estão. As taxas do Tesouro vêm sozinhas; as do banco você adiciona. Compare também o vencimento e se dá para resgatar antes. É uma conta, não uma recomendação.'),
   HelpTopic('Planejar', 'O que é o Panorama?',
       'É o resumo de tudo o que envolve seu dinheiro, com o que precisa de você primeiro. Toque numa parte para abrir a tela dela. Ele só conhece o que está no Nexo: empréstimo, seguro ou conta em outro banco que não foram cadastrados não aparecem.'),
   HelpTopic('Planejar', 'Como o Nexo acha onde economizar?',

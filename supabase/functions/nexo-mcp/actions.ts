@@ -39,6 +39,8 @@ export interface ActionDeps {
   bankMovements?(fromMs: number, toMs: number): Promise<Record<string, unknown>[]>;
   /// The clock, for tests.
   now?(): number;
+  /// Rates of the day, replaced in tests.
+  openRates?: typeof import("./offers.ts").openRates;
   ignoreSuggestions(ids: string[] | null, beforeMs: number | null): Promise<number>;
   /// When each bank was last refreshed (absent on older servers).
   bankStatus?(): Promise<Record<string, unknown>[]>;

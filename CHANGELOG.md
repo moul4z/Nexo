@@ -7,6 +7,7 @@
 - **Avisos dos desejos:** quando o preço chega no alvo e quando o prazo está acabando.
 - **Panorama:** uma tela com cada parte do dinheiro (sobra do mês, caixa, contas em aberto, cartões, reserva de emergência em meses, dívidas, a receber, investimentos, objetivos, MEI, desejos, para revisar), primeiro o que precisa de você. Fica no topo do Hoje e em Mais.
 - **Resumo da semana:** o aviso de domingo diz o que pede atenção e abre o Panorama.
+- **Comparar renda fixa:** CDB, LCI/LCA, CRI/CRA e Tesouro lado a lado para um valor e um prazo, já sem imposto, IOF e custódia, com o equivalente em % do CDI. Taxas do Tesouro do dia (Tesouro Transparente), CDI e IPCA do Banco Central; as dos bancos você digita ou o Claude pesquisa (`compare_fixed_income`). LCI e LCA emitidas a partir de 2027 pagam 5% (Lei 15.588/2026).
 - **Onde economizar:** contas fixas da maior para a menor, por mês e por ano; juros, IOF e tarifas pagos em 12 meses; categorias acima do seu costume; quanto custa converter o salário em outra moeda.
 - **Claude pesquisa e registra:** `record_wish_prices` e o roteiro "Pesquisar a lista de desejos", que mostra só o que é novo. `get_overview` traz reserva em meses, dívidas, desejos e tarifas, e `find_savings` lista onde economizar.
 
