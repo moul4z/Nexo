@@ -403,6 +403,9 @@ export function merge(
 export interface ItemHealth {
   state: "ok" | "updating" | "reconnect" | "expiring" | "error";
   message: string;
+  /// How the last reading of the investments went: how many the bank sent
+  /// and how many are held now, or the error code. Never names or amounts.
+  investments?: { found: number; held: number } | { error: string };
 }
 
 export function itemHealth(item: {

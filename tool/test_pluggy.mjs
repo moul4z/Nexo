@@ -502,9 +502,11 @@ await test('positions: every page is read, and a failure never looks like a sale
   const at = (h) => ({ now: new Date(now.getTime() + h * 3600000) });
   const [ok] = await syncOwner('owner', { ...source([]), investments: async () => [holding, { id: 'p2', type: 'EQUITY', amount: 0 }] }, store, at(0));
   assert.deepEqual([ok.positions, kept], [1, [['item-1', ['p1']]]]);
+  assert.deepEqual(ok.health.investments, { found: 2, held: 1 }, 'what the reading found is kept with the bank');
   // Pluggy refused: the movements are read, the positions stay as they were.
   const [bad] = await syncOwner('owner', { ...source([tx({ id: 'x' })]), investments: async () => { throw new PluggyError(500, true); } }, store, at(2));
   assert.deepEqual([bad.fetched, bad.written, bad.positions, kept.length], [true, 1, 'pluggy_500', 1]);
+  assert.deepEqual(bad.health.investments, { error: 'pluggy_500' });
   // A lapsed authorization answers with empty lists.
   await syncOwner('owner', { ...source([], { status: 'LOGIN_ERROR' }), investments: async () => [] }, store, at(4));
   assert.equal(kept.length, 1);

@@ -122,13 +122,15 @@ export async function syncOwner(owner: string, source: Source, store: Store,
       // A lapsed authorization answers with empty lists: that is not a sale.
       if (source.investments && health.state !== "reconnect") {
         try {
-          held = (await source.investments(item.item_id)).map(toPositionSnapshot)
-            .filter((p): p is PositionSnapshot => p !== null);
+          const found = await source.investments(item.item_id);
+          held = found.map(toPositionSnapshot).filter((p): p is PositionSnapshot => p !== null);
           positions = held.length;
+          health = { ...health, investments: { found: found.length, held: held.length } };
         } catch (error) {
           // Like the invoices: a comparison, never required.
           held = null;
           positions = failureCode(error);
+          health = { ...health, investments: { error: positions } };
         }
       }
     } catch (error) {
