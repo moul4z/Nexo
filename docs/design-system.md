@@ -40,6 +40,7 @@ Dentro do painel de tinta, use os tons `*OnInk`, que valem nos dois temas.
 ### Categorias e gráficos
 
 - Categorias guardam a própria cor. `NexoTones.category` ajusta a luminosidade para cada tema, porque muitas eram escuras e sumiam no fundo escuro.
+- Texto sobre uma cor qualquer usa `NexoTones.on(cor)`. Cor de conta ou categoria nunca vira texto sem `NexoTones.category`.
 - Séries sem cor própria usam `NexoChart.slot(context, i)`. A ordem é fixa e igual nos dois temas: teal, âmbar, violeta, laranja, azul, magenta. Cada tema tem seus valores, conferidos contra o próprio cartão em luminosidade, contraste de 3:1 e separação para daltonismo entre vizinhas. Por isso a ordem não muda.
 - Passou da sexta série, ela vira "outros" em cinza: nenhuma cor nova é inventada e nenhuma se repete.
 - Ganho e perda em gráfico usam `NexoTones`, como no resto do app.
@@ -54,8 +55,13 @@ Inter, incluída no app, nos dois aparelhos. As regras estão em `docs/TIPOGRAFI
 ## Espaço, forma e movimento
 
 - **Espaçamento (`NexoSpace`):** 4, 8, 12, 16, 24, 32.
+- **Margem da página:** `pagePadding(context)`. 16 no celular; numa janela larga o conteúdo fica numa coluna de até 960 no meio.
 - **Raios (`NexoRadius`):** chip 12, campo 14, cartão 20, painel 24, folha 28.
 - **Movimento (`NexoMotion`):** 140 ms ou 240 ms, com `easeOutCubic`. `NexoMotion.of(context)` zera a duração quando o sistema pede menos movimento.
+
+## Texto que cresce
+
+Todo conjunto tem de caber em 320 de largura com letra 1,3×. Nome e valor na mesma linha ficam num `Wrap`, para o valor descer em vez de o nome quebrar no meio; ações de uma linha de lista ficam num menu, não em dois botões. `test/every_screen_test.dart` abre todas as telas nesse tamanho e no PC.
 
 ## Componentes
 

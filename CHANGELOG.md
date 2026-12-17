@@ -11,9 +11,34 @@
 - **Mudar só a próxima:** outro dia ou outro valor para uma ocorrência, sem mexer na regra.
 - **Recebimento que não chegou:** com o lembrete de receitas ligado, o app avisa no dia seguinte.
 ### Investir
-- **Renda fixa que rende todo dia:** CDB, caixinha, LCI/LCA, Tesouro Selic e prefixado. O Nexo calcula bruto, imposto de renda, IOF, líquido e quanto rende por dia útil, com as taxas do Banco Central. Na aplicação e no resgate basta o valor. IPCA+ continua com o valor informado à mão.
+- **Renda fixa que rende todo dia:** CDB, caixinha, LCI/LCA, Tesouro Selic e prefixado. O Nexo calcula bruto, imposto de renda, IOF, líquido e quanto rende por dia útil, com as taxas do Banco Central. Na aplicação e no resgate basta o valor. IPCA+ também, pela curva e com o último IPCA publicado.
+- **Imposto do papel:** pelo prazo, isento ou alíquota única de 5% (a que o Congresso aprovou em 12/2026 para LCI, LCA, CRI e CRA emitidas a partir de 2027, ainda sem sanção). Você escolhe em cada papel; nada muda sozinho.
+- **Plano de aportes:** escolha a % desejada de cada classe e o Nexo divide o próximo aporte pelo que está abaixo da meta, só comprando. Mostra também quanto o aporte mensal vira em 1, 5, 10 e 20 anos, com o rendimento que você definir.
+- **Investimento que conta para um objetivo:** a reserva no CDB soma no progresso da meta.
+### Planejar
+- **Dividir a sobra:** quanto sobra por mês pelas recorrentes e pelo gasto do dia a dia, e quanto vai para cada objetivo.
+- **Comparar compra:** à vista, parcelado, financiado (Price ou SAC) ou consórcio, com o custo de ter o bem e quanto sobra por mês.
+- **Teto do MEI:** faturamento do ano contra o limite, com a previsão até dezembro (R$ 81 mil em 2026, R$ 110 mil em 2027, R$ 140 mil a partir de 2028).
+### Lançar e conferir
+- **Conta no campo de valor:** "12,50+8", "3x19,90" e "90/3", com as teclas + − × ÷ no celular.
+- **Vários lançamentos de uma vez:** toque longo no Extrato seleciona, soma, muda a categoria ou exclui. No PC, caixas de seleção.
+- **Extrato de uma conta:** tocar numa conta abre o extrato dela; a edição fica no lápis.
+- **Compra na fatura errada:** o toque longo numa compra da fatura leva para a anterior ou a seguinte.
+- **Conferida até:** a conta mostra o último dia em que bateu com o banco, e o app avisa se algo anterior mudar.
+- **Repetir como novo** e **excluir com desfazer** no lançamento. Depois de "Salvar e adicionar outro", o aviso de repetido volta a funcionar.
+- **Regra do banco também nos antigos:** ao salvar uma regra de categoria, o app oferece mudar os lançamentos que já têm aquele texto, com desfazer.
+- A transferência também aceita conta no valor e não mostra saldos com "Ocultar saldo" ligado.
+- Filtro "No banco" no Extrato: só o que o Open Finance viu, ou só o que ele não viu.
+### Visual
+- Contas, Cartões, Fatura, Agenda e Análises com o resumo em destaque no topo. As categorias das Análises viraram barras, com a diferença para o período anterior.
+- Atalhos no ícone do app no Android: novo lançamento, Para revisar e Agenda.
+- **Revisão de todas as telas**, no celular pequeno com letra grande, no claro, no escuro e no PC: Pessoa, Empréstimo e Objetivo refeitas (o texto do topo sumia no fundo colorido), textos cinza com mais contraste, calendário de gastos legível nos dias fortes, nomes que não quebram mais no meio da palavra e telas do PC numa coluna de leitura.
+- Textos em português corrido, sem Maiúsculas No Meio e sem restos em inglês.
+- "Conferir com o banco" e "Para revisar" sem conexão levam para Sincronizar dispositivos.
 ### Conector
-- `get_overview` (panorama numa chamada), `check_balances` ("no banco está X"), `run_batch` (vários pedidos com um sim), `compare_purchase` (à vista, parcelado, financiado ou consórcio) e `get_yearly_revenue` (teto do MEI).
+- `get_overview` (panorama numa chamada), `check_balances` ("no banco está X"), `run_batch` (vários pedidos com um sim), `compare_purchase` (à vista, parcelado, financiado ou consórcio), `get_yearly_revenue` (teto do MEI) e `plan_contribution` (divide o aporte pelas metas).
+- **Roteiros prontos** no menu do Claude: como estou, conferir com o banco, revisar sugestões, fechar o mês, dividir a sobra, rever assinaturas, posso comprar e lançar um print.
+- Configurações novas: `leftoverPlan`, `goalInvestments`, `meiProfile`, `accountChecks` e `allocationTargets`.
 - `undo_request` também cancela um pedido que ainda espera na fila.
 - `pay_card_invoice` aceita `closing_date`; `get_recurring` aceita `month`; recorrentes aceitam `foreign` e `next_only`; investimentos aceitam `yield`.
 ### Banco de dados
