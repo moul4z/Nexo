@@ -258,46 +258,55 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     );
                   }),
                 ),
-                child: NavigationBar(
-                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                  selectedIndex: _mobileTabs.contains(_index)
-                      ? _mobileTabs.indexOf(_index)
-                      : _index == 1
-                          ? 1
-                          : 4,
-                  animationDuration: const Duration(milliseconds: 120),
-                  onDestinationSelected: (i) {
-                    FocusScope.of(context).unfocus();
-                    AppHaptics.tap(context, HapticStrength.selection);
-                    final app = context.read<AppProvider>();
-                    setState(() {
-                      _index = _mobileTabs[i];
-                      app.tabIndexNotifier.value = _index;
-                    });
-                  },
-                  destinations: [
-                    const NavigationDestination(
-                        icon: Icon(Icons.today_outlined),
-                        selectedIcon: Icon(Icons.today),
-                        label: 'Hoje'),
-                    const NavigationDestination(
-                        icon: Icon(Icons.receipt_long_outlined),
-                        selectedIcon: Icon(Icons.receipt_long),
-                        label: 'Extrato'),
-                    const NavigationDestination(
-                        icon: Icon(Icons.pie_chart_outline),
-                        selectedIcon: Icon(Icons.pie_chart),
-                        label: 'Orçamento'),
-                    const NavigationDestination(
-                        icon: Icon(Icons.show_chart),
-                        selectedIcon: Icon(Icons.insights),
-                        label: 'Investir'),
-                    NavigationDestination(
-                        icon: const Icon(Icons.more_horiz_outlined),
-                        selectedIcon: const Icon(Icons.more_horiz),
-                        label: 'Mais'),
-                  ],
-                ),
+                // Five labels share the width: past 1.15 they would break.
+                child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.15,
+                    child: NavigationBar(
+                      labelBehavior:
+                          NavigationDestinationLabelBehavior.alwaysShow,
+                      selectedIndex: _mobileTabs.contains(_index)
+                          ? _mobileTabs.indexOf(_index)
+                          : _index == 1
+                              ? 1
+                              : 4,
+                      animationDuration: const Duration(milliseconds: 120),
+                      onDestinationSelected: (i) {
+                        FocusScope.of(context).unfocus();
+                        AppHaptics.tap(context, HapticStrength.selection);
+                        final app = context.read<AppProvider>();
+                        setState(() {
+                          _index = _mobileTabs[i];
+                          app.tabIndexNotifier.value = _index;
+                        });
+                      },
+                      destinations: [
+                        const NavigationDestination(
+                            icon: Icon(Icons.today_outlined),
+                            selectedIcon: Icon(Icons.today),
+                            label: 'Hoje'),
+                        const NavigationDestination(
+                            icon: Icon(Icons.receipt_long_outlined),
+                            selectedIcon: Icon(Icons.receipt_long),
+                            label: 'Extrato'),
+                        NavigationDestination(
+                            icon: const Icon(Icons.pie_chart_outline),
+                            selectedIcon: const Icon(Icons.pie_chart),
+                            tooltip: 'Orçamento',
+                            // The longest word does not fit a fifth of a
+                            // very narrow screen.
+                            label: MediaQuery.sizeOf(context).width < 350
+                                ? 'Limites'
+                                : 'Orçamento'),
+                        const NavigationDestination(
+                            icon: Icon(Icons.show_chart),
+                            selectedIcon: Icon(Icons.insights),
+                            label: 'Investir'),
+                        NavigationDestination(
+                            icon: const Icon(Icons.more_horiz_outlined),
+                            selectedIcon: const Icon(Icons.more_horiz),
+                            label: 'Mais'),
+                      ],
+                    )),
               ),
             ),
           ),

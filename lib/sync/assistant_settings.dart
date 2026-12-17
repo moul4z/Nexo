@@ -1,3 +1,4 @@
+import '../investments/investment_models.dart' show investmentClasses;
 import '../providers/app_provider.dart';
 import '../screens/home_customize_sheet.dart' show kHomeSections;
 import '../services/envelopes.dart';
@@ -12,7 +13,8 @@ class AssistantSetting {
   final String key, label;
 
   /// bool, number, time, enum, string, currency, shares, goal_ids, cards,
-  /// budget_rules, emergency_plan.
+  /// budget_rules, emergency_plan, leftover_plan, goal_investments,
+  /// mei_profile, account_dates, class_percents.
   final String kind;
   final bool shared;
   final List<String> values;
@@ -44,6 +46,27 @@ final assistantSettings = <AssistantSetting>[
       'emergencyPlan',
       'Objetivo cuja meta segue os custos fixos: meses e alimentação mínima',
       'emergency_plan',
+      shared: true),
+  const AssistantSetting(
+      'leftoverPlan',
+      'Divisão da sobra do mês: % por objetivo; o que falta para 100 fica livre',
+      'leftover_plan',
+      shared: true),
+  const AssistantSetting(
+      'goalInvestments',
+      'Investimentos que contam para um objetivo: id do investimento e id do objetivo',
+      'goal_investments',
+      shared: true),
+  const AssistantSetting(
+      'meiProfile',
+      'MEI: categorias e contas que recebem o faturamento e a data de abertura',
+      'mei_profile',
+      shared: true),
+  const AssistantSetting('accountChecks',
+      'Último dia em que cada conta bateu com o banco', 'account_dates',
+      shared: true),
+  const AssistantSetting('allocationTargets',
+      'Carteira desejada: % de cada classe de investimento', 'class_percents',
       shared: true),
   const AssistantSetting(
       'budgetAlertsEnabled', 'Aviso quando um orçamento estoura', 'bool'),
@@ -154,6 +177,70 @@ Object validateAssistantSetting(String key, Object? value,
         bad('objetivo não encontrado: ${plan.goalId}.');
       }
       return plan.toJson();
+    case 'leftover_plan':
+      if (value is! Map) bad('informe a % de cada objetivo.');
+      final shares = <String, int>{};
+      for (final e in value.entries) {
+        final v = e.value;
+        if (!goalIds.contains(e.key)) bad('objetivo não encontrado: ${e.key}.');
+        if (v is! num || v != v.roundToDouble() || v < 0 || v > 100) {
+          bad('cada % é um inteiro de 0 a 100.');
+        }
+        if (v > 0) shares[e.key as String] = v.toInt();
+      }
+      final total = shares.values.fold<int>(0, (s, v) => s + v);
+      if (total > 100) bad('as porcentagens somam $total%, o máximo é 100%.');
+      return shares;
+    case 'account_dates':
+      if (value is! Map ||
+          value.values
+              .any((v) => v is! String || DateTime.tryParse(v) == null)) {
+        bad('informe a conta e a data (AAAA-MM-DD).');
+      }
+      return Map<String, String>.from(value);
+    case 'class_percents':
+      if (value is! Map) bad('informe a % de cada classe.');
+      final classes = <String, int>{};
+      for (final e in value.entries) {
+        final v = e.value;
+        if (!investmentClasses.contains(e.key)) {
+          bad('classe desconhecida: ${e.key}.');
+        }
+        if (v is! num || v != v.roundToDouble() || v < 0 || v > 100) {
+          bad('cada % é um inteiro de 0 a 100.');
+        }
+        if (v > 0) classes[e.key as String] = v.toInt();
+      }
+      final sum = classes.values.fold<int>(0, (s, v) => s + v);
+      if (classes.isNotEmpty && sum != 100) {
+        bad('as porcentagens somam $sum%, precisam somar 100%.');
+      }
+      return classes;
+    case 'goal_investments':
+      if (value is! Map) bad('informe investimento e objetivo.');
+      for (final goal in value.values) {
+        if (!goalIds.contains(goal)) bad('objetivo não encontrado: $goal.');
+      }
+      return Map<String, String>.from(value);
+    case 'mei_profile':
+      if (value is! Map) bad('informe category_ids, account_ids e opened_on.');
+      final profile = <String, Object>{};
+      for (final k in const ['category_ids', 'account_ids']) {
+        final ids = value[k];
+        if (ids == null) continue;
+        if (ids is! List || ids.any((v) => v is! String)) {
+          bad('$k deve ser uma lista de ids.');
+        }
+        if (ids.isNotEmpty) profile[k] = List<String>.from(ids);
+      }
+      final opened = value['opened_on'];
+      if (opened != null) {
+        if (opened is! String || DateTime.tryParse(opened) == null) {
+          bad('opened_on deve ser AAAA-MM-DD.');
+        }
+        profile['opened_on'] = opened;
+      }
+      return profile;
     case 'goal_ids':
       if (value is! List || value.any((v) => v is! String)) {
         bad('informe a lista de ids dos objetivos.');

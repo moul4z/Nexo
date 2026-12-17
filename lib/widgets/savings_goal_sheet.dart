@@ -113,6 +113,7 @@ class _SavingsGoalSheetState extends State<SavingsGoalSheet> {
                 ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
+                  tooltip: 'Fechar',
                   icon: const Icon(Icons.close_rounded),
                 ),
               ],

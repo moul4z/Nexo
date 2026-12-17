@@ -95,24 +95,28 @@ class _MonthReviewScreenState extends State<MonthReviewScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Mês em revisão')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: pagePadding(context),
         children: [
-          Row(children: [
-            Expanded(
-                child: Text(isCurrent ? 'Até hoje' : 'Mês completo',
+          Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                Text(isCurrent ? 'Até hoje' : 'Mês completo',
                     style: Theme.of(context)
                         .textTheme
                         .labelLarge
-                        ?.copyWith(color: cs.onSurfaceVariant))),
-            NexoMonthPill(
-                label: ptMonthYear(_month),
-                onPrevious: () => setState(
-                    () => _month = DateTime(_month.year, _month.month - 1)),
-                onNext: canGoNext
-                    ? () => setState(
-                        () => _month = DateTime(_month.year, _month.month + 1))
-                    : null),
-          ]),
+                        ?.copyWith(color: cs.onSurfaceVariant)),
+                NexoMonthPill(
+                    label: ptMonthYear(_month),
+                    onPrevious: () => setState(
+                        () => _month = DateTime(_month.year, _month.month - 1)),
+                    onNext: canGoNext
+                        ? () => setState(() =>
+                            _month = DateTime(_month.year, _month.month + 1))
+                        : null),
+              ]),
           const SizedBox(height: 8),
           NexoCard(
             child:

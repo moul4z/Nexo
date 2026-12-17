@@ -43,7 +43,7 @@ class WishlistScreen extends StatelessWidget {
               action: 'Adicionar desejo',
               onAction: () => _openSheet(context))
           : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 100),
+              padding: pagePadding(context, bottom: 100),
               itemCount: app.wishlist.length,
               itemBuilder: (_, i) => _WishCard(item: app.wishlist[i], fmt: fmt),
             ),
@@ -102,7 +102,7 @@ class _WishCard extends StatelessWidget {
                     item.isPurchased ? TextDecoration.lineThrough : null)),
         subtitle:
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
+          Wrap(spacing: 8, runSpacing: 2, children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               decoration: BoxDecoration(
@@ -119,7 +119,6 @@ class _WishCard extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                       color: pColor)),
             ),
-            const SizedBox(width: 8),
             Text(fmt(item.targetPrice),
                 style: TextStyle(
                     fontFeatures: NexoTones.figures,
@@ -130,33 +129,31 @@ class _WishCard extends StatelessWidget {
             Text(item.notes,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 12, color: cs.onSurface.withValues(alpha: 0.5))),
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
         ]),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(
-              tooltip: 'Editar',
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              onPressed: () =>
-                  WishlistScreen._openSheet(context, existing: item)),
-          IconButton(
-              tooltip: 'Excluir',
-              icon:
-                  Icon(Icons.delete_outline_rounded, size: 18, color: cs.error),
-              onPressed: () async {
-                if (!await showDeleteConfirm(context, item.name) ||
-                    !context.mounted) {
-                  return;
-                }
-                final undo = await context
-                    .read<AppProvider>()
-                    .deleteWishlistWithUndo(item.id);
-                if (context.mounted) {
-                  showAppSnackbar(context, 'Excluído: ${item.name}',
-                      onUndo: undo);
-                }
-              }),
-        ]),
+        onTap: () => WishlistScreen._openSheet(context, existing: item),
+        trailing: PopupMenuButton<String>(
+            tooltip: 'Ações do desejo',
+            onSelected: (v) async {
+              if (v == 'edit') {
+                return WishlistScreen._openSheet(context, existing: item);
+              }
+              if (!await showDeleteConfirm(context, item.name) ||
+                  !context.mounted) {
+                return;
+              }
+              final undo = await context
+                  .read<AppProvider>()
+                  .deleteWishlistWithUndo(item.id);
+              if (context.mounted) {
+                showAppSnackbar(context, 'Excluído: ${item.name}',
+                    onUndo: undo);
+              }
+            },
+            itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Editar')),
+                  PopupMenuItem(value: 'delete', child: Text('Excluir')),
+                ]),
       ),
     );
   }
@@ -196,7 +193,7 @@ class _WishSheetState extends State<_WishSheet> {
     final e = widget.existing;
     if (e != null) {
       _nameCtrl.text = e.name;
-      _priceCtrl.text = e.targetPrice.toStringAsFixed(2);
+      _priceCtrl.text = e.targetPrice.toStringAsFixed(2).replaceAll('.', ',');
       _notesCtrl.text = e.notes;
       _priority = e.priority;
     }

@@ -30,7 +30,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settings_dark => 'Escuro';
 
   @override
-  String get settings_amoledTitle => 'Preto Puro (AMOLED)';
+  String get settings_amoledTitle => 'Preto puro (AMOLED)';
 
   @override
   String get settings_amoledSubtitle => 'Força fundos pretos no modo escuro';
@@ -42,7 +42,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settings_appFont => 'Fonte do aplicativo';
 
   @override
-  String get settings_systemDefault => 'Padrão do Sistema';
+  String get settings_systemDefault => 'Padrão do sistema';
 
   @override
   String get settings_currency => 'Moeda';
@@ -94,7 +94,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Os dados ficam neste aparelho; a sincronização é opcional';
 
   @override
-  String get settings_github => 'Github';
+  String get settings_github => 'GitHub';
 
   @override
   String get settings_githubSubtitle => 'Ver código-fonte';
@@ -393,7 +393,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get lended_person_notificationPermissionDenied =>
-      'Permissão de notificação negada. Ative-o em Configurações → Aplicativos → Nexo → Notificações.';
+      'Permissão de notificação negada. Ative em Configurações do Android → Aplicativos → Nexo → Notificações.';
 
   @override
   String get lended_person_remindMeAtPrompt => 'Lembre-me em';
@@ -538,7 +538,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get onboarding_wallet => 'Carteira';
 
   @override
-  String get onboarding_startingBalance => 'Saldo Inicial';
+  String get onboarding_startingBalance => 'Saldo inicial';
 
   @override
   String get backup_replaceDataWarning =>
@@ -549,7 +549,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get backup_backupDescription =>
-      'Cada backup inclui todos os seus dados – contas, transações, pagamentos recorrentes e seu histórico de pagamento/pular, orçamentos, itens da lista de desejos, pessoas e registros emprestados e emprestados, ativos, categorias e configurações de aplicativos.';
+      'Cada backup leva tudo: contas, lançamentos, recorrentes e o histórico delas, orçamentos, objetivos, desejos, dinheiro emprestado, empréstimos, investimentos, bens, categorias e configurações.';
 
   @override
   String get backup_saving => 'Salvando...';
@@ -561,7 +561,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get backup_restoring => 'Restaurando...';
 
   @override
-  String get backup_restoreBackupBtn => 'Restaurar Backup';
+  String get backup_restoreBackupBtn => 'Restaurar backup';
 
   @override
   String get backup_restoreWarningText =>
@@ -589,10 +589,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get backup_wishlist => 'Lista de desejos';
 
   @override
-  String get backup_lentPeople => 'Dinheiro emprestado — Pessoas';
+  String get backup_lentPeople => 'Dinheiro emprestado: pessoas';
 
   @override
-  String get backup_lentRecords => 'Emprestado/Empréstimo — Registros';
+  String get backup_lentRecords => 'Dinheiro emprestado: registros';
 
   @override
   String get backup_assets => 'Bens';
@@ -679,7 +679,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get budget_setBudget => 'Adicionar novo orçamento';
 
   @override
-  String get budget_budgetAmount => 'Montante do orçamento';
+  String get budget_budgetAmount => 'Valor do orçamento';
 
   @override
   String budget_previewFor(Object catName) {
@@ -962,7 +962,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get wishlist_itemName => 'Nome do item';
 
   @override
-  String get wishlist_targetPrice => 'Preço Alvo';
+  String get wishlist_targetPrice => 'Preço';
 
   @override
   String get wishlist_priorityLow => 'Baixa';
@@ -999,7 +999,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Toque em + para adicionar uma pessoa a quem você empresta ou pede emprestado';
 
   @override
-  String get lended_owesYou => 'Devo a você';
+  String get lended_owesYou => 'Deve a você';
 
   @override
   String get lended_youOwe => 'Você deve';
@@ -1008,7 +1008,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get lended_settledUp => 'Resolvido';
 
   @override
-  String get lended_noActiveRecords => 'Nenhum registro ativo';
+  String get lended_noActiveRecords => 'Nada em aberto';
 
   @override
   String lended_activeRecords(num count) {
@@ -1022,10 +1022,10 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get lended_editPerson => 'Editar Pessoa';
+  String get lended_editPerson => 'Editar pessoa';
 
   @override
-  String get lended_addPerson => 'Adicionar Pessoa';
+  String get lended_addPerson => 'Adicionar pessoa';
 
   @override
   String get lended_name => 'Nome';
@@ -1108,13 +1108,13 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get transfer_exchangeRatesNotLoaded =>
-      'Taxas de câmbio não carregadas — o montante será transferido no estado em que se encontra';
+      'Sem cotação agora. Informe abaixo quanto chegou na outra conta.';
 
   @override
-  String get transfer_amount => 'Montante';
+  String get transfer_amount => 'Valor';
 
   @override
-  String get transfer_noteOptional => 'Nota (opcional)';
+  String get transfer_noteOptional => 'Observação (opcional)';
 
   @override
   String get export_from => 'De';
@@ -1149,7 +1149,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String shared_widgets_deleteConfirm(Object name) {
-    return 'Excluir \"$name\"? Essa ação não pode ser desfeita.';
+    return 'Excluir \"$name\"? Logo depois dá para desfazer.';
   }
 
   @override
@@ -1209,22 +1209,22 @@ class AppLocalizationsPt extends AppLocalizations {
   String get assets_assets => 'Bens';
 
   @override
-  String get backup_restoreBackup => 'Restaurar Backup?';
+  String get backup_restoreBackup => 'Restaurar backup?';
 
   @override
   String get backup_cancel => 'Cancelar';
 
   @override
-  String get backup_replaceData => 'Substituir Dados';
+  String get backup_replaceData => 'Substituir dados';
 
   @override
-  String get backup_backupRestore => 'Backup e Restauração';
+  String get backup_backupRestore => 'Backup e restauração';
 
   @override
   String get backup_everythingAlways => 'Tudo, sempre';
 
   @override
-  String get backup_createBackup => 'Criar Backup';
+  String get backup_createBackup => 'Criar backup';
 
   @override
   String get backup_saveAsJson => 'Salvar como JSON';
@@ -1234,7 +1234,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Exporta TODOS os dados do app para um arquivo';
 
   @override
-  String get backup_restoreBackup_ => 'Restaurar Backup';
+  String get backup_restoreBackup_ => 'Restaurar backup';
 
   @override
   String get backup_loadFromJson => 'Carregar do JSON';
@@ -1291,10 +1291,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get categories_autoBasedOnName => 'Auto (baseado no nome)';
 
   @override
-  String get categories_expenseCategories => 'Categorias de Despesas';
+  String get categories_expenseCategories => 'Categorias de despesa';
 
   @override
-  String get categories_incomeCategories => 'Categorias de Receitas';
+  String get categories_incomeCategories => 'Categorias de receita';
 
   @override
   String get currency_converter_currencyConverter => 'Conversor de Moedas';
@@ -1336,13 +1336,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get lended_person_deletePerson => 'Excluir pessoa';
 
   @override
-  String get lended_person_editPerson => 'Editar Pessoa';
+  String get lended_person_editPerson => 'Editar pessoa';
 
   @override
   String get lended_person_color => 'Cor';
 
   @override
-  String get lended_person_saveChanges => 'Salvar Alterações';
+  String get lended_person_saveChanges => 'Salvar alterações';
 
   @override
   String get lended_person_settled => 'QUITADO';
@@ -1355,16 +1355,16 @@ class AppLocalizationsPt extends AppLocalizations {
       'Defina uma data de vencimento primeiro para ativar lembretes.';
 
   @override
-  String get lended_person_iLent => 'Eu Emprestei';
+  String get lended_person_iLent => 'Emprestei';
 
   @override
-  String get lended_person_iBorrowed => 'Eu Peguei Emprestado';
+  String get lended_person_iBorrowed => 'Peguei emprestado';
 
   @override
   String get lended_person_accountOptional => 'Conta (opcional)';
 
   @override
-  String get lended_person_dueDateReminder => 'Lembrete de Vencimento';
+  String get lended_person_dueDateReminder => 'Lembrete de vencimento';
 
   @override
   String get lended_person_remindMeAt => 'Lembrar-me às';
@@ -1376,7 +1376,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get lended_person_settled_ => 'Quitado';
 
   @override
-  String get lended_lentMoney => 'Dinheiro Emprestado';
+  String get lended_lentMoney => 'Dinheiro emprestado';
 
   @override
   String get lended_overdue => 'ATRASADO';
@@ -1394,7 +1394,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get onboarding_welcomeToNexo => 'Bem-vindo ao Nexo!';
 
   @override
-  String get onboarding_restoreABackup => 'Restaurar um Backup';
+  String get onboarding_restoreABackup => 'Restaurar um backup';
 
   @override
   String get onboarding_loadAPreviouslySaved =>
@@ -1404,14 +1404,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get onboarding_or => 'ou';
 
   @override
-  String get onboarding_startFresh => 'Começar do Zero';
+  String get onboarding_startFresh => 'Começar do zero';
 
   @override
-  String get onboarding_firstWhatShouldWeCal =>
-      'Primeiro, qual é o seu nome?';
+  String get onboarding_firstWhatShouldWeCal => 'Primeiro, qual é o seu nome?';
 
   @override
-  String get onboarding_defaultCurrency => 'Moeda Padrão';
+  String get onboarding_defaultCurrency => 'Moeda padrão';
 
   @override
   String get onboarding_thisWillBeUsedAcross =>
@@ -1421,14 +1420,14 @@ class AppLocalizationsPt extends AppLocalizations {
   String get onboarding_searchAllCurrencies => 'Pesquisar todas as moedas';
 
   @override
-  String get onboarding_yourFirstAccount => 'Sua Primeira Conta';
+  String get onboarding_yourFirstAccount => 'Sua primeira conta';
 
   @override
   String get onboarding_setUpYourMainAccount =>
       'Configure sua conta principal para começar a rastrear.';
 
   @override
-  String get onboarding_accountType => 'Tipo de Conta';
+  String get onboarding_accountType => 'Tipo de conta';
 
   @override
   String get onboarding_currency => 'Moeda';
@@ -1516,17 +1515,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String get transfer_transfer => 'Transferência';
 
   @override
-  String get transfer_from => 'DE';
+  String get transfer_from => 'De';
 
   @override
-  String get transfer_to => 'PARA';
+  String get transfer_to => 'Para';
 
   @override
   String get transfer_enterAnAmountToSeeTh =>
       'Insira um valor para ver a conversão';
 
   @override
-  String get wishlist_wishlist => 'Lista de Desejos';
+  String get wishlist_wishlist => 'Lista de desejos';
 
   @override
   String get wishlist_priority => 'Prioridade';
@@ -1544,7 +1543,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get shared_widgets_none => 'Nenhum';
 
   @override
-  String get shared_widgets_selectCurrency => 'Selecionar Moeda';
+  String get shared_widgets_selectCurrency => 'Escolher moeda';
 
   @override
   String get main_home => 'Início';
@@ -1604,7 +1603,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get backup_importFromGreenStash => 'Importar do GreenStash (.json)';
 
   @override
-  String get settings_dynamicColor => 'Cor Dinâmica';
+  String get settings_dynamicColor => 'Cor dinâmica';
 
   @override
   String get settings_dynamicColorSubtitle =>
@@ -1662,7 +1661,7 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get savings_contribute => 'Adicionar aporte';
+  String get savings_contribute => 'Aportar';
 
   @override
   String get savings_withdraw => 'Retirar';

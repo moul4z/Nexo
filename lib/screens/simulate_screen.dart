@@ -110,101 +110,95 @@ class _SimulateScreenState extends State<SimulateScreen> {
                 convert: app.convertToMain);
             final low = sim.after;
             final error = theme.colorScheme.error;
-            return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                children: [
-                  Text(
-                      'Teste uma compra, uma venda ou pagar só parte da fatura antes de decidir. Nada é gravado.',
-                      style: theme.textTheme.bodyMedium),
-                  const SizedBox(height: 8),
-                  NexoChipRow(children: [
-                    for (final d in const [30, 60, 90, 180])
-                      ChoiceChip(
-                          label: Text('$d dias'),
-                          selected: _days == d,
-                          onSelected: (_) => setState(() => _days = d))
-                  ]),
-                  SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: _withDaily,
-                      onChanged: (v) => setState(() => _withDaily = v),
-                      title: const Text('Incluir o gasto do dia a dia'),
-                      subtitle: const Text(
-                          'Estimativa pela média das últimas 4 semanas.')),
-                  NexoCard(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Text('Até ${ptDate(until)}',
-                            style: theme.textTheme.titleMedium),
-                        const SizedBox(height: 8),
-                        Text('Saldo hoje: ${money(base.current)}'),
-                        Text(
-                            'Sem os eventos: termina em ${money(sim.before.end)}; o menor saldo é ${money(sim.before.lowest)} em ${ptDate(sim.before.lowestDate)}.'),
-                        if (_events.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                              'Com os eventos: termina em ${money(low.end)}; o menor saldo é ${money(low.lowest)} em ${ptDate(low.lowestDate)}.',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: low.lowest < 0 ? error : null)),
-                          if (sim.missing > 0)
-                            Text(
-                                'Faltariam ${money(sim.missing)} em ${ptDate(low.lowestDate)}.',
-                                style: TextStyle(color: error)),
-                        ],
-                      ])),
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    Expanded(
-                        child:
-                            Text('Eventos', style: theme.textTheme.titleSmall)),
-                    FilledButton.tonalIcon(
-                        onPressed:
-                            _events.length >= 20 ? null : () => _add(app, base),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Adicionar')),
-                  ]),
-                  if (_events.isEmpty)
-                    const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Text(
-                            'Nenhum evento ainda. Adicione uma saída, uma entrada, uma venda ou um pagamento parcial de fatura.')),
-                  for (final (i, e) in _events.indexed)
-                    ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title:
-                            Text(e.label.isEmpty ? _kinds[e.kind]! : e.label),
-                        subtitle: Text(
-                            '${_kinds[e.kind]} · ${money(e.amount)}${e.date == null ? '' : ' · ${ptDate(e.date!)}'}'),
-                        trailing: IconButton(
-                            tooltip: 'Tirar',
-                            icon: const Icon(Icons.close),
-                            onPressed: () =>
-                                setState(() => _events.removeAt(i)))),
-                  if (sim.added.isNotEmpty) ...[
+            return ListView(padding: pagePadding(context), children: [
+              Text(
+                  'Teste uma compra, uma venda ou pagar só parte da fatura antes de decidir. Nada é gravado.',
+                  style: theme.textTheme.bodyMedium),
+              const SizedBox(height: 8),
+              NexoChipRow(children: [
+                for (final d in const [30, 60, 90, 180])
+                  ChoiceChip(
+                      label: Text('$d dias'),
+                      selected: _days == d,
+                      onSelected: (_) => setState(() => _days = d))
+              ]),
+              SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _withDaily,
+                  onChanged: (v) => setState(() => _withDaily = v),
+                  title: const Text('Incluir o gasto do dia a dia'),
+                  subtitle: const Text(
+                      'Estimativa pela média das últimas 4 semanas.')),
+              NexoCard(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text('Até ${ptDate(until)}',
+                        style: theme.textTheme.titleMedium),
                     const SizedBox(height: 8),
-                    Text('O que muda no caixa',
-                        style: theme.textTheme.titleSmall),
-                    for (final a in sim.added)
-                      ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: Text(a.what),
-                          subtitle: Text(ptDate(a.date)),
-                          trailing: Text(
-                              '${a.amount >= 0 ? '+' : '−'} ${money(a.amount.abs())}${a.estimated != 0 ? '\n(${money(a.estimated.abs())} estimado)' : ''}',
-                              textAlign: TextAlign.end)),
-                  ],
-                  for (final w in sim.warnings)
-                    Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(w, style: theme.textTheme.bodySmall)),
-                  const SizedBox(height: 12),
-                  Text(
-                      'Venda de investimento cai na liquidação: ações, FIIs e ETFs em 2 dias úteis; renda fixa no mesmo dia útil. No pagamento parcial, o resto vai para a fatura seguinte com um mês de juros do rotativo pela taxa do cartão (estimativa, sem IOF e encargos). Pela Lei 14.690/2023, juros e encargos do rotativo não passam do valor original da dívida.',
-                      style: theme.textTheme.bodySmall),
-                ]);
+                    Text('Saldo hoje: ${money(base.current)}'),
+                    Text(
+                        'Sem os eventos: termina em ${money(sim.before.end)}; o menor saldo é ${money(sim.before.lowest)} em ${ptDate(sim.before.lowestDate)}.'),
+                    if (_events.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                          'Com os eventos: termina em ${money(low.end)}; o menor saldo é ${money(low.lowest)} em ${ptDate(low.lowestDate)}.',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: low.lowest < 0 ? error : null)),
+                      if (sim.missing > 0)
+                        Text(
+                            'Faltariam ${money(sim.missing)} em ${ptDate(low.lowestDate)}.',
+                            style: TextStyle(color: error)),
+                    ],
+                  ])),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(
+                    child: Text('Eventos', style: theme.textTheme.titleSmall)),
+                FilledButton.tonalIcon(
+                    onPressed:
+                        _events.length >= 20 ? null : () => _add(app, base),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Adicionar')),
+              ]),
+              if (_events.isEmpty)
+                const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                        'Nenhum evento ainda. Adicione uma saída, uma entrada, uma venda ou um pagamento parcial de fatura.')),
+              for (final (i, e) in _events.indexed)
+                ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(e.label.isEmpty ? _kinds[e.kind]! : e.label),
+                    subtitle: Text(
+                        '${_kinds[e.kind]} · ${money(e.amount)}${e.date == null ? '' : ' · ${ptDate(e.date!)}'}'),
+                    trailing: IconButton(
+                        tooltip: 'Tirar',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() => _events.removeAt(i)))),
+              if (sim.added.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('O que muda no caixa', style: theme.textTheme.titleSmall),
+                for (final a in sim.added)
+                  ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(a.what),
+                      subtitle: Text(ptDate(a.date)),
+                      trailing: Text(
+                          '${a.amount >= 0 ? '+' : '−'} ${money(a.amount.abs())}${a.estimated != 0 ? '\n(${money(a.estimated.abs())} estimado)' : ''}',
+                          textAlign: TextAlign.end)),
+              ],
+              for (final w in sim.warnings)
+                Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(w, style: theme.textTheme.bodySmall)),
+              const SizedBox(height: 12),
+              Text(
+                  'Venda de investimento cai na liquidação: ações, FIIs e ETFs em 2 dias úteis; renda fixa no mesmo dia útil. No pagamento parcial, o resto vai para a fatura seguinte com um mês de juros do rotativo pela taxa do cartão (estimativa, sem IOF e encargos). Pela Lei 14.690/2023, juros e encargos do rotativo não passam do valor original da dívida.',
+                  style: theme.textTheme.bodySmall),
+            ]);
           }),
     );
   }

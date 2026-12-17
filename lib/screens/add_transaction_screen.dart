@@ -9,7 +9,8 @@ import '../services/transaction_metadata_service.dart';
 import '../services/finance_rules.dart';
 import '../theme/app_theme.dart';
 import '../utils/finance_input.dart';
-import '../widgets/shared_widgets.dart' show CategoryDot, showCurrencyPicker;
+import '../widgets/shared_widgets.dart'
+    show AmountKeys, CategoryDot, showCurrencyPicker;
 import '../services/entry_suggestions.dart';
 import 'transfer_screen.dart';
 import '../services/entry_defaults.dart';
@@ -546,11 +547,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       setState(() {
         _submitted = false;
         _saving = false;
+        // The next entry gets its own warnings.
+        _duplicateAccepted = false;
+        _isInstallment = false;
+        _print = null;
+        _initialText = _typed;
       });
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Lançamento salvo. Pode registrar o próximo.'),
           duration: Duration(seconds: 2)));
       return;
+    }
+    if (app.checkedAgain(transaction) case final warning?) {
+      showAppSnackbar(context, 'Salvo. $warning');
     }
     Navigator.pop(context);
   }
@@ -578,9 +587,23 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     );
     if (confirmed != true || !mounted) return;
     final app = context.read<AppProvider>();
-    await app.deleteTransaction(existing.id);
-    await TransactionMetadataService.instance.delete(existing.id);
-    if (mounted) Navigator.pop(context);
+    final VoidCallback undo;
+    try {
+      undo = await app.deleteTransactionWithUndo(existing.id);
+    } catch (e) {
+      if (mounted) {
+        showAppSnackbar(
+            context, failureReason(e) ?? 'Não foi possível excluir.');
+      }
+      return;
+    }
+    if (!mounted) return;
+    final warning = app.checkedAgain(existing);
+    showAppSnackbar(
+        context, warning == null ? 'Lançamento excluído' : 'Excluído. $warning',
+        onUndo: undo);
+    setState(() => _leaving = true);
+    Navigator.pop(context);
   }
 
   /// Equal parts with the people named; yours stays as this entry.
@@ -720,6 +743,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           onPressed: _saving ? null : _splitBill,
                           icon: const Icon(Icons.group_outlined),
                         ),
+                      if (isEdit && _source == 'manual' && !_isInstallment)
+                        IconButton(
+                          tooltip: 'Repetir como novo',
+                          onPressed: _saving
+                              ? null
+                              : () => Navigator.pushReplacement(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) => AddTransactionScreen(
+                                          template: widget.existing,
+                                          initialType: widget.existing!.type))),
+                          icon: const Icon(Icons.copy_rounded),
+                        ),
                       if (isEdit)
                         IconButton(
                           tooltip: 'Excluir lançamento',
@@ -788,9 +824,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                                   ])
                                     ButtonSegment(
                                         value: type,
-                                        label: Text(label,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis),
+                                        // Shrinks before it cuts a label.
+                                        label: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(label, maxLines: 1)),
                                         // Icons only where the labels still fit.
                                         icon: c.maxWidth >= 400
                                             ? Icon(icon)
@@ -858,6 +895,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                                   ),
                                 ],
                               ),
+                              AmountKeys(
+                                  controller: _amountCtrl,
+                                  currency: effectiveCurrency,
+                                  onChanged: () => setState(() {})),
                               if (_submitted && (amount == null || amount <= 0))
                                 Text(
                                   'Informe um valor maior que zero.',

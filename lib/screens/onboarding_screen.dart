@@ -423,8 +423,7 @@ class _PageWelcome extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           l10n.onboarding_yourPersonalTracker,
-          style: TextStyle(
-              fontSize: 15, color: cs.onSurface.withValues(alpha: 0.6)),
+          style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 32),
 
@@ -453,8 +452,7 @@ class _PageWelcome extends StatelessWidget {
                             fontWeight: FontWeight.w600, fontSize: 15)),
                     Text(l10n.onboarding_loadAPreviouslySaved,
                         style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurface.withValues(alpha: 0.6))),
+                            fontSize: 12, color: cs.onSurfaceVariant)),
                   ],
                 )),
               ]),
@@ -517,8 +515,7 @@ class _PageWelcome extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text(l10n.onboarding_or,
-                style: TextStyle(
-                    fontSize: 12, color: cs.onSurface.withValues(alpha: 0.5))),
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
           ),
           Expanded(child: Divider(color: cs.outlineVariant)),
         ]),
@@ -567,8 +564,7 @@ class _PageOne extends StatelessWidget {
                 ?.copyWith(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         Text(l10n.onboarding_firstWhatShouldWeCal,
-            style: TextStyle(
-                fontSize: 15, color: cs.onSurface.withValues(alpha: 0.6))),
+            style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant)),
         const SizedBox(height: 32),
         TextField(
           controller: nameCtrl,
@@ -614,8 +610,7 @@ class _PageTwo extends StatelessWidget {
                 ?.copyWith(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         Text(l10n.onboarding_thisWillBeUsedAcross,
-            style: TextStyle(
-                fontSize: 15, color: cs.onSurface.withValues(alpha: 0.6))),
+            style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant)),
         const SizedBox(height: 24),
         // Selected currency display
         GestureDetector(
@@ -716,8 +711,7 @@ class _PageThree extends StatelessWidget {
                 ?.copyWith(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         Text(l10n.onboarding_setUpYourMainAccount,
-            style: TextStyle(
-                fontSize: 15, color: cs.onSurface.withValues(alpha: 0.6))),
+            style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant)),
         const SizedBox(height: 24),
 
         TextField(
@@ -899,8 +893,7 @@ class _PageFour extends StatelessWidget {
                 ?.copyWith(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         Text('Você pode adicionar seu cartão mais tarde.',
-            style: TextStyle(
-                fontSize: 15, color: cs.onSurface.withValues(alpha: 0.6))),
+            style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant)),
         const SizedBox(height: 24),
 
         // Type

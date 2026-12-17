@@ -20,6 +20,11 @@ void main() {
   }
   final series = CdiSeries(rates, from: day(data['from']));
 
+  final monthly = CdiSeries({
+    for (final e in (data['ipca'] as Map).entries)
+      day(e.key): (e.value as num).toDouble()
+  }, from: day(data['from']));
+
   for (final c in data['cases'] as List) {
     test(c['name'] as String, () {
       final y = FixedYield.decode(jsonEncode(c['yield']))!;
@@ -37,7 +42,7 @@ void main() {
                   date: day(o[1]).add(const Duration(hours: 12)),
                   createdAt: day(o[1]))
           ],
-          series,
+          y.index == 'ipca' ? ipcaSeries(series, monthly)! : series,
           day(data['today']))!;
       final e = c['expected'] as Map;
       expect([
@@ -82,15 +87,16 @@ void main() {
 
   test('a yield that does not make sense is refused', () {
     for (final raw in [
-      '{"index":"ipca","rate":6}',
+      '{"index":"tr","rate":6}',
       '{"index":"cdi","rate":0}',
+      '{"index":"cdi","rate":90,"tax_percent":120}',
       '{"index":"pre","rate":150}',
       'x'
     ]) {
       expect(FixedYield.decode(raw), isNull);
     }
     expect(assistantYield(null), isNull);
-    expect(() => assistantYield({'index': 'ipca', 'rate': 6}),
+    expect(() => assistantYield({'index': 'tr', 'rate': 6}),
         throwsFormatException);
   });
 }

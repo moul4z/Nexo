@@ -957,7 +957,9 @@ class _RecurringEditorState extends State<_RecurringEditor> {
       _foreignRate = TextEditingController(),
       _foreignFee = TextEditingController(),
       _foreignThenFee = TextEditingController(),
-      _foreignThenAfter = TextEditingController();
+      _foreignThenAfter = TextEditingController(),
+      _foreignKeep = TextEditingController(),
+      _foreignVia = TextEditingController();
 
   ForeignIncome? get _foreignIncome {
     if (_type != 'income' || !_foreign) return null;
@@ -976,7 +978,9 @@ class _RecurringEditorState extends State<_RecurringEditor> {
         feePerUnit: _feePerUnit,
         thenFee: both ? then : null,
         thenAt:
-            both ? (widget.existing?.completedOccurrences ?? 0) + after : null);
+            both ? (widget.existing?.completedOccurrences ?? 0) + after : null,
+        keep: parseMoney(_foreignKeep.text) ?? 0,
+        via: _foreignVia.text.trim());
     return f.valid ? f : null;
   }
 
@@ -1034,6 +1038,17 @@ class _RecurringEditorState extends State<_RecurringEditor> {
                 : 'Percentual descontado do valor.'),
         number(_foreignThenFee, 'Taxa depois (opcional)'),
         number(_foreignThenAfter, 'Muda depois de quantos recebimentos?'),
+        number(_foreignKeep, 'Quanto fica em $_foreignCurrency (opcional)',
+            helper: 'A parte que você não converte. Não entra na previsão.'),
+        Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: TextField(
+                controller: _foreignVia,
+                maxLength: 40,
+                decoration: const InputDecoration(
+                    labelText: 'Como recebe (opcional)',
+                    helperText: 'Ex.: ACH, wire. Só para lembrar.',
+                    counterText: ''))),
         Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text(
@@ -1148,6 +1163,8 @@ class _RecurringEditorState extends State<_RecurringEditor> {
         _feePerUnit = f.feePerUnit;
         _foreignAmount.text = _decimal(f.amount);
         _foreignRate.text = _decimal(f.rate);
+        if (f.keep > 0) _foreignKeep.text = _decimal(f.keep);
+        _foreignVia.text = f.via;
         final left = f.thenAt == null ? 0 : f.thenAt! - e.completedOccurrences;
         _foreignFee.text = _decimal(f.feeAt(e.completedOccurrences));
         if (left > 0) {
@@ -1378,6 +1395,7 @@ class _RecurringEditorState extends State<_RecurringEditor> {
                   ),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
+                    tooltip: 'Fechar',
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ],

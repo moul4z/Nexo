@@ -1,4 +1,3 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../providers/app_provider.dart';
 import 'nexo_ui.dart';
@@ -64,17 +63,21 @@ class AnalysisMetrics extends StatelessWidget {
       });
 }
 
+/// Where the money went: each category as a bar on the same scale, with the
+/// change against the period before it. Length reads better than slices.
 class CategoryBreakdown extends StatelessWidget {
   final AppProvider app;
   final FinancialAnalysis data;
+
+  /// The comparable period before this one.
+  final FinancialAnalysis? previous;
   final void Function(String) onCategory;
-  final bool compact;
   const CategoryBreakdown(
       {super.key,
       required this.app,
       required this.data,
       required this.onCategory,
-      this.compact = false});
+      this.previous});
   @override
   Widget build(BuildContext context) {
     if (data.expense == 0)
@@ -82,48 +85,57 @@ class CategoryBreakdown extends StatelessWidget {
           'Sem despesas realizadas neste período. Registre uma despesa para começar a análise.');
     if (app.settings.hideBalance)
       return const Text('Valores e distribuição ocultos no modo privado.');
+    final theme = Theme.of(context);
     final all = data.topCategories;
-    final shown = compact ? all.take(3).toList() : all;
-    Color color(String id) =>
-        Color(app.categoryById(id)?.colorValue ?? 0xFF607D8B);
+    final top = all.first.value;
+    final before = {
+      for (final e in previous?.topCategories ?? const []) e.key: e.value
+    };
     return Column(children: [
-      SizedBox(
-          height: compact ? 140 : 190,
-          child: Semantics(
-              label:
-                  'Distribuição das despesas por categoria. Detalhes na lista abaixo.',
-              child: ExcludeSemantics(
-                  child: PieChart(PieChartData(
-                      centerSpaceRadius: compact ? 38 : 50,
-                      sectionsSpace: 3,
-                      pieTouchData:
-                          PieTouchData(touchCallback: (event, response) {
-                        final index =
-                            response?.touchedSection?.touchedSectionIndex ?? -1;
-                        if (event is FlTapUpEvent &&
-                            index >= 0 &&
-                            index < all.length) onCategory(all[index].key);
-                      }),
-                      sections: [
-                    for (final e in all)
-                      PieChartSectionData(
-                          value: e.value,
-                          color: color(e.key),
-                          radius: compact ? 26 : 36,
-                          showTitle: false)
-                  ]))))),
-      for (final e in shown)
-        ListTile(
-            contentPadding: EdgeInsets.zero,
-            minLeadingWidth: 12,
-            leading: CircleAvatar(radius: 6, backgroundColor: color(e.key)),
-            title: Text(app.categoryById(e.key)?.name ?? 'Sem categoria'),
-            subtitle: Text(
-                '${analysisMoney(app, e.value)} • ${(e.value / data.expense * 100).toStringAsFixed(1)}%'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => onCategory(e.key)),
-      if (compact && all.length > 3)
-        Text('Mais ${all.length - 3} categorias em Análises'),
+      for (final e in all)
+        InkWell(
+          borderRadius: BorderRadius.circular(NexoRadius.chip),
+          onTap: () => onCategory(e.key),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                    child: Text(
+                        app.categoryById(e.key)?.name ?? 'Sem categoria',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600))),
+                const SizedBox(width: 12),
+                Text(analysisMoney(app, e.value),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: NexoTones.figures)),
+              ]),
+              const SizedBox(height: 6),
+              NexoProgress(
+                  value: e.value / top,
+                  height: 8,
+                  color: NexoTones.category(
+                      context,
+                      Color(app.categoryById(e.key)?.colorValue ??
+                          theme.colorScheme.outline.toARGB32()))),
+              const SizedBox(height: 4),
+              Text(
+                  [
+                    '${(e.value / data.expense * 100).toStringAsFixed(1).replaceAll('.', ',')}%',
+                    if (before[e.key] case final double old when old > 0)
+                      _change(e.value - old),
+                  ].join(' · '),
+                  style: theme.textTheme.bodySmall),
+            ]),
+          ),
+        ),
     ]);
   }
+
+  String _change(double diff) => diff.abs() < .005
+      ? 'igual ao período anterior'
+      : '${analysisMoney(app, diff.abs())} a ${diff > 0 ? 'mais' : 'menos'} que antes';
 }

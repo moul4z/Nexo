@@ -137,7 +137,11 @@ class EnvelopesView extends StatelessWidget {
         // A fixed height that follows the text size: no empty space, no
         // overflow on narrow phones.
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
+            // One column when large text would cut the names.
+            crossAxisCount: MediaQuery.textScalerOf(context).scale(1) > 1.15 &&
+                    MediaQuery.sizeOf(context).width < 400
+                ? 1
+                : 2,
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
             mainAxisExtent: 112 * MediaQuery.textScalerOf(context).scale(1)),
@@ -361,8 +365,7 @@ class _EnvelopeGoalsSheetState extends State<_EnvelopeGoalsSheet> {
   }
 
   Future<void> _save() async {
-    final raw = _income.text.trim().replaceAll('.', '').replaceAll(',', '.');
-    final income = double.tryParse(raw) ?? 0;
+    final income = parseMoney(_income.text) ?? 0;
     await widget.app.updateSetting('referenceIncome', income < 0 ? 0 : income);
     await widget.app.updateSetting('envelopeShares', _shares);
     if (mounted) Navigator.pop(context);

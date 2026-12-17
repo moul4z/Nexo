@@ -9,8 +9,11 @@ import '../services/bank_snapshots.dart';
 import '../services/pluggy_inbox.dart';
 import '../widgets/analysis_widgets.dart';
 import '../widgets/nexo_ui.dart';
+import '../widgets/shared_widgets.dart' show EmptyState;
+import '../theme/app_theme.dart';
 import '../utils/finance_input.dart';
 import 'account_reconcile_screen.dart';
+import 'sync_settings_screen.dart';
 
 /// "Conferir com o banco": each Open Finance account against the Nexo
 /// account it is linked to, at the moment the bank was read. A difference
@@ -30,6 +33,9 @@ class _BalanceCheckScreenState extends State<BalanceCheckScreen> {
   List<BankAccountSnapshot>? _accounts;
   String? _error;
 
+  /// Sync is off here: there is no bank reading to compare with.
+  bool _offline = false;
+
   PluggyRemote? get _remote => widget.remote ?? PluggyInbox.instance?.remote;
 
   @override
@@ -41,8 +47,7 @@ class _BalanceCheckScreenState extends State<BalanceCheckScreen> {
   Future<void> _load() async {
     final remote = _remote;
     if (remote == null) {
-      setState(() => _error =
-          'Conecte o Open Finance em Sincronizar dispositivos para conferir os saldos.');
+      setState(() => _offline = true);
       return;
     }
     try {
@@ -52,6 +57,7 @@ class _BalanceCheckScreenState extends State<BalanceCheckScreen> {
           _accounts = list;
           _error = null;
         });
+        await _remember(list);
       }
     } on PluggyUnavailable catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -60,6 +66,35 @@ class _BalanceCheckScreenState extends State<BalanceCheckScreen> {
         setState(
             () => _error = 'Não foi possível ler os saldos do banco agora.');
       }
+    }
+  }
+
+  /// Keeps the day each account matched the bank, to show in Contas and to
+  /// warn when something older changes.
+  Future<void> _remember(List<BankAccountSnapshot> list) async {
+    final app = context.read<AppProvider>();
+    final linked = <String, List<BankAccountSnapshot>>{};
+    for (final b in list) {
+      if (b.nexoAccountId case final id?) (linked[id] ??= []).add(b);
+    }
+    final days = <String, DateTime>{};
+    for (final e in linked.entries) {
+      final account = app.accountById(e.key);
+      final bank =
+          e.value.length == 1 ? e.value.single : combineBankAccounts(e.value);
+      if (account == null || bank?.bankUpdatedAt == null) continue;
+      final check = checkBalance(
+          account: account,
+          bank: bank!,
+          transactions: app.transactions,
+          metadata: app.transactionMetadata);
+      if (check?.matches ?? false) days[e.key] = bank.bankUpdatedAt!;
+    }
+    if (days.isEmpty) return;
+    try {
+      await app.markAccountsChecked(days);
+    } catch (_) {
+      // Only a reminder: the check on screen is already right.
     }
   }
 
@@ -129,14 +164,29 @@ class _BalanceCheckScreenState extends State<BalanceCheckScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: pagePadding(context),
           children: [
             const Text(
                 'O banco atualiza o Open Finance uma vez por dia. A comparação usa o saldo do Nexo no mesmo momento da leitura do banco, então lançamentos de depois não contam como diferença.'),
             const SizedBox(height: 12),
             if (_error != null)
               Text(_error!, style: TextStyle(color: cs.error)),
-            if (list == null && _error == null) const LinearProgressIndicator(),
+            if (_offline)
+              Padding(
+                  padding: const EdgeInsets.only(top: 32),
+                  child: EmptyState(
+                      icon: Icons.account_balance_outlined,
+                      message: 'Banco não conectado',
+                      subMessage:
+                          'Os saldos do banco chegam com a sincronização ligada.',
+                      action: 'Sincronizar dispositivos',
+                      actionIcon: Icons.sync,
+                      onAction: () => Navigator.push(
+                          context,
+                          NexoRoute<void>(
+                              builder: (_) => const SyncSettingsScreen())))),
+            if (list == null && _error == null && !_offline)
+              const LinearProgressIndicator(),
             if (list != null && list.isEmpty)
               const Text(
                   'Nenhuma conta do banco ainda. Os saldos aparecem depois da próxima leitura do Open Finance.'),

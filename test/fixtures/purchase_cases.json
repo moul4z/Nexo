@@ -1,0 +1,113 @@
+{
+ "comment": "Formas de comprar, em centavos. test/money_plan_test.dart e tool/test_nexo_mcp.mjs leem os mesmos casos. Valores fictícios.",
+ "price": 1500000,
+ "cases": [
+  {
+   "name": "à vista",
+   "option": {
+    "kind": "cash"
+   },
+   "expected": {
+    "upfront": 1500000,
+    "first": 0,
+    "last": 0,
+    "total": 1500000,
+    "months": 0
+   }
+  },
+  {
+   "name": "parcelado sem juros",
+   "option": {
+    "kind": "installments",
+    "months": 12
+   },
+   "expected": {
+    "upfront": 0,
+    "first": 125000,
+    "last": 125000,
+    "total": 1500000,
+    "months": 12
+   }
+  },
+  {
+   "name": "parcelado com total maior e entrada",
+   "option": {
+    "kind": "installments",
+    "months": 10,
+    "down": 300000,
+    "total": 1650000
+   },
+   "expected": {
+    "upfront": 300000,
+    "first": 135000,
+    "last": 135000,
+    "total": 1650000,
+    "months": 10
+   }
+  },
+  {
+   "name": "financiado Price",
+   "option": {
+    "kind": "financing",
+    "months": 36,
+    "down": 300000,
+    "rate": 1.9
+   },
+   "expected": {
+    "upfront": 300000,
+    "first": 46327,
+    "last": 46327,
+    "total": 1967772,
+    "months": 36
+   }
+  },
+  {
+   "name": "financiado SAC",
+   "option": {
+    "kind": "financing",
+    "months": 36,
+    "down": 300000,
+    "rate": 1.9,
+    "sac": true
+   },
+   "expected": {
+    "upfront": 300000,
+    "first": 56133,
+    "last": 33967,
+    "total": 1921800,
+    "months": 36
+   }
+  },
+  {
+   "name": "financiado sem juros",
+   "option": {
+    "kind": "financing",
+    "months": 24,
+    "rate": 0
+   },
+   "expected": {
+    "upfront": 0,
+    "first": 62500,
+    "last": 62500,
+    "total": 1500000,
+    "months": 24
+   }
+  },
+  {
+   "name": "consórcio com lance",
+   "option": {
+    "kind": "consorcio",
+    "months": 60,
+    "down": 200000,
+    "adminFee": 18
+   },
+   "expected": {
+    "upfront": 200000,
+    "first": 26167,
+    "last": 26167,
+    "total": 1770000,
+    "months": 60
+   }
+  }
+ ]
+}

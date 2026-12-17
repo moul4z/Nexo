@@ -139,7 +139,7 @@ abstract class AppLocalizations {
   /// No description provided for @settings_amoledTitle.
   ///
   /// In pt, this message translates to:
-  /// **'Preto Puro (AMOLED)'**
+  /// **'Preto puro (AMOLED)'**
   String get settings_amoledTitle;
 
   /// No description provided for @settings_amoledSubtitle.
@@ -163,7 +163,7 @@ abstract class AppLocalizations {
   /// System default option in settings
   ///
   /// In pt, this message translates to:
-  /// **'Padrão do Sistema'**
+  /// **'Padrão do sistema'**
   String get settings_systemDefault;
 
   /// No description provided for @settings_currency.
@@ -265,7 +265,7 @@ abstract class AppLocalizations {
   /// No description provided for @settings_github.
   ///
   /// In pt, this message translates to:
-  /// **'Github'**
+  /// **'GitHub'**
   String get settings_github;
 
   /// No description provided for @settings_githubSubtitle.
@@ -781,7 +781,7 @@ abstract class AppLocalizations {
   /// No description provided for @lended_person_notificationPermissionDenied.
   ///
   /// In pt, this message translates to:
-  /// **'Permissão de notificação negada. Ative-o em Configurações → Aplicativos → Nexo → Notificações.'**
+  /// **'Permissão de notificação negada. Ative em Configurações do Android → Aplicativos → Nexo → Notificações.'**
   String get lended_person_notificationPermissionDenied;
 
   /// No description provided for @lended_person_remindMeAtPrompt.
@@ -1039,7 +1039,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboarding_startingBalance.
   ///
   /// In pt, this message translates to:
-  /// **'Saldo Inicial'**
+  /// **'Saldo inicial'**
   String get onboarding_startingBalance;
 
   /// No description provided for @backup_replaceDataWarning.
@@ -1057,7 +1057,7 @@ abstract class AppLocalizations {
   /// No description provided for @backup_backupDescription.
   ///
   /// In pt, this message translates to:
-  /// **'Cada backup inclui todos os seus dados – contas, transações, pagamentos recorrentes e seu histórico de pagamento/pular, orçamentos, itens da lista de desejos, pessoas e registros emprestados e emprestados, ativos, categorias e configurações de aplicativos.'**
+  /// **'Cada backup leva tudo: contas, lançamentos, recorrentes e o histórico delas, orçamentos, objetivos, desejos, dinheiro emprestado, empréstimos, investimentos, bens, categorias e configurações.'**
   String get backup_backupDescription;
 
   /// No description provided for @backup_saving.
@@ -1081,7 +1081,7 @@ abstract class AppLocalizations {
   /// No description provided for @backup_restoreBackupBtn.
   ///
   /// In pt, this message translates to:
-  /// **'Restaurar Backup'**
+  /// **'Restaurar backup'**
   String get backup_restoreBackupBtn;
 
   /// No description provided for @backup_restoreWarningText.
@@ -1135,13 +1135,13 @@ abstract class AppLocalizations {
   /// No description provided for @backup_lentPeople.
   ///
   /// In pt, this message translates to:
-  /// **'Dinheiro emprestado — Pessoas'**
+  /// **'Dinheiro emprestado: pessoas'**
   String get backup_lentPeople;
 
   /// No description provided for @backup_lentRecords.
   ///
   /// In pt, this message translates to:
-  /// **'Emprestado/Empréstimo — Registros'**
+  /// **'Dinheiro emprestado: registros'**
   String get backup_lentRecords;
 
   /// No description provided for @backup_assets.
@@ -1279,7 +1279,7 @@ abstract class AppLocalizations {
   /// No description provided for @budget_budgetAmount.
   ///
   /// In pt, this message translates to:
-  /// **'Montante do orçamento'**
+  /// **'Valor do orçamento'**
   String get budget_budgetAmount;
 
   /// No description provided for @budget_previewFor.
@@ -1735,7 +1735,7 @@ abstract class AppLocalizations {
   /// No description provided for @wishlist_targetPrice.
   ///
   /// In pt, this message translates to:
-  /// **'Preço Alvo'**
+  /// **'Preço'**
   String get wishlist_targetPrice;
 
   /// No description provided for @wishlist_priorityLow.
@@ -1807,7 +1807,7 @@ abstract class AppLocalizations {
   /// No description provided for @lended_owesYou.
   ///
   /// In pt, this message translates to:
-  /// **'Devo a você'**
+  /// **'Deve a você'**
   String get lended_owesYou;
 
   /// No description provided for @lended_youOwe.
@@ -1825,7 +1825,7 @@ abstract class AppLocalizations {
   /// No description provided for @lended_noActiveRecords.
   ///
   /// In pt, this message translates to:
-  /// **'Nenhum registro ativo'**
+  /// **'Nada em aberto'**
   String get lended_noActiveRecords;
 
   /// No description provided for @lended_activeRecords.
@@ -1837,13 +1837,13 @@ abstract class AppLocalizations {
   /// No description provided for @lended_editPerson.
   ///
   /// In pt, this message translates to:
-  /// **'Editar Pessoa'**
+  /// **'Editar pessoa'**
   String get lended_editPerson;
 
   /// No description provided for @lended_addPerson.
   ///
   /// In pt, this message translates to:
-  /// **'Adicionar Pessoa'**
+  /// **'Adicionar pessoa'**
   String get lended_addPerson;
 
   /// No description provided for @lended_name.
@@ -1981,19 +1981,19 @@ abstract class AppLocalizations {
   /// No description provided for @transfer_exchangeRatesNotLoaded.
   ///
   /// In pt, this message translates to:
-  /// **'Taxas de câmbio não carregadas — o montante será transferido no estado em que se encontra'**
+  /// **'Sem cotação agora. Informe abaixo quanto chegou na outra conta.'**
   String get transfer_exchangeRatesNotLoaded;
 
   /// No description provided for @transfer_amount.
   ///
   /// In pt, this message translates to:
-  /// **'Montante'**
+  /// **'Valor'**
   String get transfer_amount;
 
   /// No description provided for @transfer_noteOptional.
   ///
   /// In pt, this message translates to:
-  /// **'Nota (opcional)'**
+  /// **'Observação (opcional)'**
   String get transfer_noteOptional;
 
   /// No description provided for @export_from.
@@ -2041,7 +2041,7 @@ abstract class AppLocalizations {
   /// No description provided for @shared_widgets_deleteConfirm.
   ///
   /// In pt, this message translates to:
-  /// **'Excluir \"{name}\"? Essa ação não pode ser desfeita.'**
+  /// **'Excluir \"{name}\"? Logo depois dá para desfazer.'**
   String shared_widgets_deleteConfirm(Object name);
 
   /// No description provided for @shared_widgets_searchByCode.
@@ -2155,7 +2155,7 @@ abstract class AppLocalizations {
   /// No description provided for @backup_restoreBackup.
   ///
   /// In pt, this message translates to:
-  /// **'Restaurar Backup?'**
+  /// **'Restaurar backup?'**
   String get backup_restoreBackup;
 
   /// No description provided for @backup_cancel.
@@ -2167,13 +2167,13 @@ abstract class AppLocalizations {
   /// No description provided for @backup_replaceData.
   ///
   /// In pt, this message translates to:
-  /// **'Substituir Dados'**
+  /// **'Substituir dados'**
   String get backup_replaceData;
 
   /// No description provided for @backup_backupRestore.
   ///
   /// In pt, this message translates to:
-  /// **'Backup e Restauração'**
+  /// **'Backup e restauração'**
   String get backup_backupRestore;
 
   /// No description provided for @backup_everythingAlways.
@@ -2185,7 +2185,7 @@ abstract class AppLocalizations {
   /// No description provided for @backup_createBackup.
   ///
   /// In pt, this message translates to:
-  /// **'Criar Backup'**
+  /// **'Criar backup'**
   String get backup_createBackup;
 
   /// No description provided for @backup_saveAsJson.
@@ -2203,7 +2203,7 @@ abstract class AppLocalizations {
   /// No description provided for @backup_restoreBackup_.
   ///
   /// In pt, this message translates to:
-  /// **'Restaurar Backup'**
+  /// **'Restaurar backup'**
   String get backup_restoreBackup_;
 
   /// No description provided for @backup_loadFromJson.
@@ -2311,13 +2311,13 @@ abstract class AppLocalizations {
   /// No description provided for @categories_expenseCategories.
   ///
   /// In pt, this message translates to:
-  /// **'Categorias de Despesas'**
+  /// **'Categorias de despesa'**
   String get categories_expenseCategories;
 
   /// No description provided for @categories_incomeCategories.
   ///
   /// In pt, this message translates to:
-  /// **'Categorias de Receitas'**
+  /// **'Categorias de receita'**
   String get categories_incomeCategories;
 
   /// No description provided for @currency_converter_currencyConverter.
@@ -2401,7 +2401,7 @@ abstract class AppLocalizations {
   /// No description provided for @lended_person_editPerson.
   ///
   /// In pt, this message translates to:
-  /// **'Editar Pessoa'**
+  /// **'Editar pessoa'**
   String get lended_person_editPerson;
 
   /// No description provided for @lended_person_color.
@@ -2413,7 +2413,7 @@ abstract class AppLocalizations {
   /// No description provided for @lended_person_saveChanges.
   ///
   /// In pt, this message translates to:
-  /// **'Salvar Alterações'**
+  /// **'Salvar alterações'**
   String get lended_person_saveChanges;
 
   /// No description provided for @lended_person_settled.
@@ -2437,13 +2437,13 @@ abstract class AppLocalizations {
   /// No description provided for @lended_person_iLent.
   ///
   /// In pt, this message translates to:
-  /// **'Eu Emprestei'**
+  /// **'Emprestei'**
   String get lended_person_iLent;
 
   /// No description provided for @lended_person_iBorrowed.
   ///
   /// In pt, this message translates to:
-  /// **'Eu Peguei Emprestado'**
+  /// **'Peguei emprestado'**
   String get lended_person_iBorrowed;
 
   /// No description provided for @lended_person_accountOptional.
@@ -2455,7 +2455,7 @@ abstract class AppLocalizations {
   /// No description provided for @lended_person_dueDateReminder.
   ///
   /// In pt, this message translates to:
-  /// **'Lembrete de Vencimento'**
+  /// **'Lembrete de vencimento'**
   String get lended_person_dueDateReminder;
 
   /// No description provided for @lended_person_remindMeAt.
@@ -2479,7 +2479,7 @@ abstract class AppLocalizations {
   /// No description provided for @lended_lentMoney.
   ///
   /// In pt, this message translates to:
-  /// **'Dinheiro Emprestado'**
+  /// **'Dinheiro emprestado'**
   String get lended_lentMoney;
 
   /// No description provided for @lended_overdue.
@@ -2515,7 +2515,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboarding_restoreABackup.
   ///
   /// In pt, this message translates to:
-  /// **'Restaurar um Backup'**
+  /// **'Restaurar um backup'**
   String get onboarding_restoreABackup;
 
   /// No description provided for @onboarding_loadAPreviouslySaved.
@@ -2533,7 +2533,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboarding_startFresh.
   ///
   /// In pt, this message translates to:
-  /// **'Começar do Zero'**
+  /// **'Começar do zero'**
   String get onboarding_startFresh;
 
   /// No description provided for @onboarding_firstWhatShouldWeCal.
@@ -2545,7 +2545,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboarding_defaultCurrency.
   ///
   /// In pt, this message translates to:
-  /// **'Moeda Padrão'**
+  /// **'Moeda padrão'**
   String get onboarding_defaultCurrency;
 
   /// No description provided for @onboarding_thisWillBeUsedAcross.
@@ -2563,7 +2563,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboarding_yourFirstAccount.
   ///
   /// In pt, this message translates to:
-  /// **'Sua Primeira Conta'**
+  /// **'Sua primeira conta'**
   String get onboarding_yourFirstAccount;
 
   /// No description provided for @onboarding_setUpYourMainAccount.
@@ -2575,7 +2575,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboarding_accountType.
   ///
   /// In pt, this message translates to:
-  /// **'Tipo de Conta'**
+  /// **'Tipo de conta'**
   String get onboarding_accountType;
 
   /// No description provided for @onboarding_currency.
@@ -2749,13 +2749,13 @@ abstract class AppLocalizations {
   /// No description provided for @transfer_from.
   ///
   /// In pt, this message translates to:
-  /// **'DE'**
+  /// **'De'**
   String get transfer_from;
 
   /// No description provided for @transfer_to.
   ///
   /// In pt, this message translates to:
-  /// **'PARA'**
+  /// **'Para'**
   String get transfer_to;
 
   /// No description provided for @transfer_enterAnAmountToSeeTh.
@@ -2767,7 +2767,7 @@ abstract class AppLocalizations {
   /// No description provided for @wishlist_wishlist.
   ///
   /// In pt, this message translates to:
-  /// **'Lista de Desejos'**
+  /// **'Lista de desejos'**
   String get wishlist_wishlist;
 
   /// No description provided for @wishlist_priority.
@@ -2803,7 +2803,7 @@ abstract class AppLocalizations {
   /// No description provided for @shared_widgets_selectCurrency.
   ///
   /// In pt, this message translates to:
-  /// **'Selecionar Moeda'**
+  /// **'Escolher moeda'**
   String get shared_widgets_selectCurrency;
 
   /// No description provided for @main_home.
@@ -2911,7 +2911,7 @@ abstract class AppLocalizations {
   /// Dynamic Color toggle title
   ///
   /// In pt, this message translates to:
-  /// **'Cor Dinâmica'**
+  /// **'Cor dinâmica'**
   String get settings_dynamicColor;
 
   /// Dynamic Color toggle subtitle
@@ -3007,7 +3007,7 @@ abstract class AppLocalizations {
   /// No description provided for @savings_contribute.
   ///
   /// In pt, this message translates to:
-  /// **'Adicionar aporte'**
+  /// **'Aportar'**
   String get savings_contribute;
 
   /// No description provided for @savings_withdraw.

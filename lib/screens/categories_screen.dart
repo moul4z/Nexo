@@ -36,7 +36,7 @@ class CategoriesScreen extends StatelessWidget {
             style: TextStyle(fontWeight: FontWeight.w600)),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 140),
+        padding: pagePadding(context, bottom: 140),
         children: [
           if (app.adjustmentsCountedAsMoney.isNotEmpty)
             _OldAdjustments(entries: app.adjustmentsCountedAsMoney),
@@ -107,34 +107,31 @@ class _CatTile extends StatelessWidget {
             cat.type == 'expense'
                 ? l10n.categories_expenseLabel
                 : l10n.categories_incomeLabel,
-            style: TextStyle(
-                fontSize: 12, color: cs.onSurface.withValues(alpha: 0.5))),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(
-              tooltip: 'Editar',
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              onPressed: () =>
-                  CategoriesScreen._openSheet(context, existing: cat)),
-          IconButton(
-              tooltip: 'Excluir',
-              icon:
-                  Icon(Icons.delete_outline_rounded, size: 18, color: cs.error),
-              onPressed: () async {
-                final uses = context.read<AppProvider>().categoryUses(cat.id);
-                if (!await showDeleteConfirm(context, cat.name,
-                        warning: categoryInUseWarning(uses)) ||
-                    !context.mounted) {
-                  return;
-                }
-                final undo = await context
-                    .read<AppProvider>()
-                    .deleteCategoryWithUndo(cat.id);
-                if (context.mounted) {
-                  showAppSnackbar(context, 'Excluído: ${cat.name}',
-                      onUndo: undo);
-                }
-              }),
-        ]),
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+        onTap: () => CategoriesScreen._openSheet(context, existing: cat),
+        trailing: PopupMenuButton<String>(
+            tooltip: 'Ações da categoria',
+            onSelected: (v) async {
+              if (v == 'edit') {
+                return CategoriesScreen._openSheet(context, existing: cat);
+              }
+              final uses = context.read<AppProvider>().categoryUses(cat.id);
+              if (!await showDeleteConfirm(context, cat.name,
+                      warning: categoryInUseWarning(uses)) ||
+                  !context.mounted) {
+                return;
+              }
+              final undo = await context
+                  .read<AppProvider>()
+                  .deleteCategoryWithUndo(cat.id);
+              if (context.mounted) {
+                showAppSnackbar(context, 'Excluído: ${cat.name}', onUndo: undo);
+              }
+            },
+            itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Editar')),
+                  PopupMenuItem(value: 'delete', child: Text('Excluir')),
+                ]),
       ),
     );
   }
@@ -427,9 +424,8 @@ class _CategorySheetState extends State<_CategorySheet> {
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.auto_awesome_outlined,
                         size: 16,
-                        color: _iconIndex == 0
-                            ? cs.primary
-                            : cs.onSurface.withValues(alpha: 0.5)),
+                        color:
+                            _iconIndex == 0 ? cs.primary : cs.onSurfaceVariant),
                     const SizedBox(width: 8),
                     Text(l10n.categories_autoBasedOnName,
                         style: TextStyle(
@@ -437,7 +433,7 @@ class _CategorySheetState extends State<_CategorySheet> {
                             fontWeight: FontWeight.w500,
                             color: _iconIndex == 0
                                 ? cs.primary
-                                : cs.onSurface.withValues(alpha: 0.5))),
+                                : cs.onSurfaceVariant)),
                   ]),
                 ),
               ),

@@ -12,7 +12,7 @@ import '../widgets/shared_widgets.dart';
 import '../services/lended_notification_service.dart';
 import 'lended_screen.dart' show kLendedPersonColors;
 import '../utils/haptics.dart';
-import '../widgets/nexo_ui.dart';
+import '../widgets/nexo_brand.dart';
 
 /// Detail page for a single [LendedPerson] — shows their net balance and
 /// their full ledger of [LendedMoney] entries (add/edit/settle/delete),
@@ -26,7 +26,6 @@ class LendedPersonScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final app = context.watch<AppProvider>();
-    final cs = Theme.of(context).colorScheme;
     // Re-resolve in case the person was edited since this screen was pushed.
     final current = app.personById(person.id) ?? person;
     String fmt(double v) =>
@@ -38,11 +37,6 @@ class LendedPersonScreen extends StatelessWidget {
     final balance = app.personBalance(current.id);
     final color = Color(current.colorValue);
 
-    final balColor = balance > 0
-        ? NexoTones.income(context)
-        : balance < 0
-            ? NexoTones.expense(context)
-            : cs.onPrimary;
     final balLabel = balance > 0
         ? l10n.lended_person_owesYou(current.name)
         : balance < 0
@@ -55,10 +49,12 @@ class LendedPersonScreen extends StatelessWidget {
             Text(current.name, style: TextStyle(fontWeight: FontWeight.w600)),
         actions: [
           IconButton(
+            tooltip: 'Editar pessoa',
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => _editPerson(context, current),
           ),
           PopupMenuButton<String>(
+            tooltip: 'Mais ações',
             icon: const Icon(Icons.more_vert),
             onSelected: (v) async {
               if (v == 'delete') {
@@ -89,70 +85,58 @@ class LendedPersonScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Column(children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-          color: cs.primary,
-          child: Column(children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(28)),
-              child: Center(
-                  child: Text(
-                current.name.isNotEmpty ? current.name[0].toUpperCase() : '?',
-                style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 22,
-                    color: Colors.white),
-              )),
-            ),
-            const SizedBox(height: 10),
-            Text(fmt(balance.abs()),
-                style: TextStyle(
-                    fontFeatures: NexoTones.figures,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w600,
-                    color: cs.onPrimary)),
-            const SizedBox(height: 4),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                  color: balColor.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(10)),
-              child: Text(balLabel,
+      body: ListView(padding: pagePadding(context, bottom: 100), children: [
+        NexoInkPanel(
+            child: Row(children: [
+          CircleAvatar(
+              radius: 26,
+              backgroundColor: color,
+              child: Text(
+                  current.name.isNotEmpty ? current.name[0].toUpperCase() : '?',
                   style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: balColor)),
-            ),
-          ]),
-        ),
-        Expanded(
-            child: entries.isEmpty
-                ? EmptyState(
-                    icon: Icons.receipt_long_outlined,
-                    message: l10n.lended_person_noRecordsYet,
-                    subMessage: l10n.lended_person_tapPlusToLog)
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 100),
-                    children: [
-                      if (active.isNotEmpty) ...[
-                        SectionHeader(title: l10n.lended_person_active),
-                        ...active.map((l) => _EntryCard(l: l, fmt: fmt)),
-                      ],
-                      if (settled.isNotEmpty) ...[
-                        SectionHeader(title: l10n.lended_person_settled_),
-                        ...settled.map((l) => _EntryCard(l: l, fmt: fmt)),
-                      ],
-                    ],
-                  )),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 22,
+                      color: NexoTones.on(color)))),
+          const SizedBox(width: 16),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(balLabel,
+                    style: const TextStyle(color: NexoBrand.onInkMuted)),
+                FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(fmt(balance.abs()),
+                        style: TextStyle(
+                            fontFeatures: NexoTones.figures,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w600,
+                            color: balance > 0
+                                ? NexoTones.incomeOnInk
+                                : balance < 0
+                                    ? NexoTones.expenseOnInk
+                                    : null))),
+              ])),
+        ])),
+        if (entries.isEmpty)
+          Padding(
+              padding: const EdgeInsets.only(top: 48),
+              child: EmptyState(
+                  icon: Icons.receipt_long_outlined,
+                  message: l10n.lended_person_noRecordsYet,
+                  subMessage: l10n.lended_person_tapPlusToLog)),
+        if (active.isNotEmpty) ...[
+          SectionHeader(title: l10n.lended_person_active),
+          ...active.map((l) => _EntryCard(l: l, fmt: fmt)),
+        ],
+        if (settled.isNotEmpty) ...[
+          SectionHeader(title: l10n.lended_person_settled_),
+          ...settled.map((l) => _EntryCard(l: l, fmt: fmt)),
+        ],
       ]),
       floatingActionButton: FloatingActionButton(
         heroTag: null,
+        tooltip: 'Novo registro',
         onPressed: () {
           AppHaptics.tap(context, HapticStrength.light);
           _openEntrySheet(context, current);
@@ -366,9 +350,8 @@ class _EntryCard extends StatelessWidget {
                       style:
                           TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                   Text(DateFormat('dd/MM/yyyy').format(l.date),
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurface.withValues(alpha: 0.5))),
+                      style:
+                          TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                 ])),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text(fmt(l.amount),
@@ -386,17 +369,14 @@ class _EntryCard extends StatelessWidget {
                   style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: isOverdue
-                          ? cs.error
-                          : cs.onSurface.withValues(alpha: 0.5)),
+                      color: isOverdue ? cs.error : cs.onSurfaceVariant),
                 ),
             ]),
           ]),
           if (l.notes.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(l.notes,
-                style: TextStyle(
-                    fontSize: 12, color: cs.onSurface.withValues(alpha: 0.6))),
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
           ],
           if (l.reminderEnabled && l.dueDate != null && !l.isSettled) ...[
             const SizedBox(height: 6),
@@ -444,6 +424,7 @@ class _EntryCard extends StatelessWidget {
               ),
             const Spacer(),
             IconButton(
+                tooltip: 'Editar registro',
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 onPressed: () {
                   final app = context.read<AppProvider>();
@@ -454,6 +435,7 @@ class _EntryCard extends StatelessWidget {
                   }
                 }),
             IconButton(
+                tooltip: 'Excluir registro',
                 icon: Icon(Icons.delete_outline_rounded,
                     size: 18, color: cs.error),
                 onPressed: () async {
@@ -524,7 +506,7 @@ class _EntrySheetState extends State<_EntrySheet> {
     super.initState();
     final e = widget.existing;
     if (e != null) {
-      _amtCtrl.text = e.amount.toStringAsFixed(2);
+      _amtCtrl.text = e.amount.toStringAsFixed(2).replaceAll('.', ',');
       _notesCtrl.text = e.notes;
       _type = e.type;
       _accountId = e.accountId;
@@ -644,7 +626,7 @@ class _EntrySheetState extends State<_EntrySheet> {
               style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: cs.onSurface.withValues(alpha: 0.55))),
+                  color: cs.onSurfaceVariant)),
           const SizedBox(height: 12),
 
           // Type toggle
@@ -731,6 +713,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             trailing: _dueDate != null
                 ? IconButton(
+                    tooltip: 'Tirar o vencimento',
                     icon: const Icon(Icons.clear),
                     onPressed: () => setState(() {
                           _dueDate = null;
@@ -769,8 +752,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                   : _reminderEnabled
                       ? l10n.lended_person_notifiedOnDue
                       : l10n.lended_person_getNotifiedWhenDue,
-              style: TextStyle(
-                  fontSize: 12, color: cs.onSurface.withValues(alpha: 0.5)),
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
             value: _reminderEnabled,
             onChanged: _dueDate == null ? null : _toggleReminder,
@@ -798,8 +780,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                           children: [
                         Text(l10n.lended_person_remindMeAt,
                             style: TextStyle(
-                                fontSize: 12,
-                                color: cs.onSurface.withValues(alpha: 0.55))),
+                                fontSize: 12, color: cs.onSurfaceVariant)),
                         Text(_reminderTime.format(context),
                             style: TextStyle(
                                 fontSize: 16,

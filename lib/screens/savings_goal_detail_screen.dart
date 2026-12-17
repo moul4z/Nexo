@@ -10,6 +10,7 @@ import '../widgets/shared_widgets.dart';
 import '../widgets/savings_goal_sheet.dart';
 import '../utils/haptics.dart';
 import 'package:intl/intl.dart';
+import '../widgets/nexo_brand.dart';
 import '../widgets/nexo_ui.dart';
 
 class SavingsGoalDetailScreen extends StatelessWidget {
@@ -30,7 +31,9 @@ class SavingsGoalDetailScreen extends StatelessWidget {
     }
 
     final progress = app.goalProgress(currentGoal);
-    final color = Color(currentGoal.colorValue);
+    final invested = app.goalInvested(currentGoal);
+    final saved = currentGoal.currentAmount + invested;
+    final missing = app.goalMissing(currentGoal);
     String money(double v) =>
         formatShown(v, currentGoal.currency, app.settings.hideBalance);
 
@@ -38,9 +41,6 @@ class SavingsGoalDetailScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(currentGoal.name,
             style: TextStyle(fontWeight: FontWeight.w600)),
-        backgroundColor: color,
-        foregroundColor:
-            color.computeLuminance() > 0.5 ? Colors.black : Colors.white,
         actions: [
           IconButton(
             tooltip: 'Meta automática',
@@ -49,7 +49,8 @@ class SavingsGoalDetailScreen extends StatelessWidget {
                 context, context.read<AppProvider>(), currentGoal),
           ),
           IconButton(
-            icon: const Icon(Icons.edit),
+            tooltip: 'Editar objetivo',
+            icon: const Icon(Icons.edit_outlined),
             onPressed: () {
               AppHaptics.tap(context);
               showModalBottomSheet(
@@ -64,90 +65,38 @@ class SavingsGoalDetailScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Column(
+      body: ListView(
+        padding: pagePadding(context, bottom: 100),
         children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              border: Border(
-                  bottom: BorderSide(color: color.withValues(alpha: 0.2))),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          NexoInkPanel(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(l10n.savings_savedSoFar,
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w500)),
-                        Text(money(currentGoal.currentAmount),
-                            style: TextStyle(
-                                fontFeatures: NexoTones.figures,
-                                fontSize: 28,
-                                fontWeight: FontWeight.w600,
-                                color: color)),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(l10n.savings_target,
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w500)),
-                        Text(money(currentGoal.targetAmount),
-                            style: TextStyle(
-                                fontFeatures: NexoTones.figures,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 12,
-                    color: currentGoal.isCompleted
-                        ? NexoTones.income(context)
-                        : color,
-                    backgroundColor: color.withValues(alpha: 0.2),
-                  ),
-                ),
+                Text(l10n.savings_savedSoFar,
+                    style: const TextStyle(color: NexoBrand.onInkMuted)),
+                const SizedBox(height: 4),
+                FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(money(saved),
+                        style: const TextStyle(
+                            fontFeatures: NexoTones.figures,
+                            fontSize: 34,
+                            fontWeight: FontWeight.w600))),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 8,
-                  children: [
-                    if (currentGoal.targetDate != null &&
-                        currentGoal.currentAmount < currentGoal.targetAmount)
-                      Text(
-                          'Recomendado por mês: ${money((currentGoal.targetAmount - currentGoal.currentAmount) / ((currentGoal.targetDate!.difference(DateTime.now()).inDays / 30).ceil().clamp(1, 1200)))}'),
-                    Text(
-                        '${(progress * 100).toStringAsFixed(1).replaceAll('.', ',')}%',
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: color)),
-                    if (currentGoal.targetDate != null)
-                      Text(
-                          l10n.savings_targetDate(DateFormat('dd/MM/yyyy')
-                              .format(currentGoal.targetDate!)),
-                          style: TextStyle(
-                              fontSize: 13,
-                              color: cs.onSurface.withValues(alpha: 0.6))),
-                  ],
-                ),
-              ],
-            ),
-          ),
+                NexoProgress(value: progress, height: 10),
+                const SizedBox(height: 8),
+                Text(
+                    '${(progress * 100).toStringAsFixed(1).replaceAll('.', ',')}% de ${money(currentGoal.targetAmount)}'),
+                const SizedBox(height: 8),
+                if (invested > 0)
+                  Text(
+                      '${money(currentGoal.currentAmount)} guardados e ${money(invested)} em investimentos ligados.'),
+                if (missing > 0)
+                  Text('Faltam ${money(missing)}'
+                      '${currentGoal.targetDate == null ? '' : ' até ${ptDate(currentGoal.targetDate!)}: ${money(missing / ((currentGoal.targetDate!.difference(DateTime.now()).inDays / 30).ceil().clamp(1, 1200)))} por mês'}.'),
+              ])),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(vertical: 16),
             child: Row(
               children: [
                 Expanded(
@@ -158,8 +107,6 @@ class SavingsGoalDetailScreen extends StatelessWidget {
                     },
                     icon: const Icon(Icons.add),
                     label: Text(l10n.savings_contribute),
-                    style: FilledButton.styleFrom(
-                        backgroundColor: NexoTones.income(context)),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -171,27 +118,25 @@ class SavingsGoalDetailScreen extends StatelessWidget {
                     },
                     icon: const Icon(Icons.remove),
                     label: Text(l10n.savings_withdraw),
-                    style: OutlinedButton.styleFrom(foregroundColor: cs.error),
                   ),
                 ),
               ],
             ),
           ),
-          Expanded(
-            child: Builder(
-              builder: (context) {
-                final contributions = app.contributionsFor(currentGoal.id);
-                if (contributions.isEmpty) {
-                  return const EmptyState(
-                    icon: Icons.history,
-                    message: 'Nenhum aporte registrado',
-                  );
-                }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                  itemCount: contributions.length,
-                  itemBuilder: (context, index) {
-                    final c = contributions[index];
+          Builder(
+            builder: (context) {
+              final contributions = app.contributionsFor(currentGoal.id);
+              if (contributions.isEmpty) {
+                return const Padding(
+                    padding: EdgeInsets.only(top: 48),
+                    child: EmptyState(
+                      icon: Icons.history,
+                      message: 'Nenhum aporte registrado',
+                    ));
+              }
+              return Column(children: [
+                for (final c in contributions)
+                  Builder(builder: (context) {
                     final isContrib = c.type == 'contribution';
                     final acc = app.accountById(c.accountId);
                     return ListTile(
@@ -211,8 +156,7 @@ class SavingsGoalDetailScreen extends StatelessWidget {
                       subtitle: Text(
                           '${DateFormat('dd/MM/yyyy').format(c.date)} • ${acc?.name ?? (c.accountId.isEmpty ? 'Só no objetivo' : 'Conta desconhecida')}',
                           style: TextStyle(
-                              fontSize: 12,
-                              color: cs.onSurface.withValues(alpha: 0.6))),
+                              fontSize: 12, color: cs.onSurfaceVariant)),
                       trailing: Text(
                         '${isContrib ? '+' : '-'}${money(c.amount)}',
                         style: TextStyle(
@@ -223,10 +167,9 @@ class SavingsGoalDetailScreen extends StatelessWidget {
                                 : cs.onSurface),
                       ),
                     );
-                  },
-                );
-              },
-            ),
+                  }),
+              ]);
+            },
           ),
         ],
       ),

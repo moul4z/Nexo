@@ -191,10 +191,12 @@ class NexoQuickAction extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             ExcludeSemantics(
-              child: Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+              child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label,
+                      maxLines: 1,
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w500))),
             ),
           ]),
         ),
@@ -239,7 +241,8 @@ class NexoSavingsGauge extends StatelessWidget {
                 track: cs.surfaceContainerHighest,
                 color: color),
             child: Padding(
-              padding: EdgeInsets.only(top: size * .2),
+              padding:
+                  EdgeInsets.fromLTRB(size * .16, size * .2, size * .16, 0),
               // Shrinks with large text instead of overflowing the ring.
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -876,6 +879,7 @@ class NexoSpendingCalendar extends StatelessWidget {
                 final bg = value <= 0
                     ? cs.surfaceContainerHigh.withValues(alpha: future ? .4 : 1)
                     : Color.lerp(cs.surfaceContainerHigh, hot, .25 + .65 * t)!;
+                final ink = value > 0 ? NexoTones.on(bg) : null;
                 return Padding(
                   padding: const EdgeInsets.all(2),
                   child: Material(
@@ -896,8 +900,9 @@ class NexoSpendingCalendar extends StatelessWidget {
                                 Text('$n',
                                     style: TextStyle(
                                         fontSize: 12,
+                                        color: ink,
                                         fontWeight: day == today
-                                            ? FontWeight.w500
+                                            ? FontWeight.w700
                                             : FontWeight.w500)),
                                 if (value > 0)
                                   FittedBox(
@@ -908,6 +913,7 @@ class NexoSpendingCalendar extends StatelessWidget {
                                       child: Text(compact(value),
                                           style: TextStyle(
                                               fontSize: 12,
+                                              color: ink,
                                               fontFeatures: NexoTones.figures)),
                                     ),
                                   ),

@@ -28,6 +28,7 @@ import 'services/financial_reminders.dart';
 import 'widgets/security_gate.dart';
 import 'services/desktop_profile.dart';
 import 'services/desktop_window.dart';
+import 'screens/agenda_screen.dart';
 import 'screens/month_review_screen.dart';
 import 'sync/supabase_auth.dart';
 import 'sync/sync_config.dart';
@@ -193,6 +194,8 @@ class _NexoAppState extends State<NexoApp> {
         _pushQuickAdd();
       } else if (initialRoute == 'notification_inbox') {
         _pushInbox();
+      } else if (initialRoute == 'agenda') {
+        _pushAgenda();
       }
     });
 
@@ -215,8 +218,16 @@ class _NexoAppState extends State<NexoApp> {
         _pushQuickAdd();
       } else if (route == 'notification_inbox') {
         _pushInbox();
+      } else if (route == 'agenda') {
+        _pushAgenda();
       }
     });
+  }
+
+  void _pushAgenda() {
+    if (!mounted || !context.read<AppProvider>().settings.onboarded) return;
+    rootNavigatorKey.currentState
+        ?.push(MaterialPageRoute(builder: (_) => const AgendaScreen()));
   }
 
   void _pushQuickAdd() {

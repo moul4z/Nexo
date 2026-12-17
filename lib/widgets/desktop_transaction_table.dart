@@ -13,8 +13,16 @@ import '../screens/add_transaction_screen.dart';
 class DesktopTransactionTable extends StatefulWidget {
   final AppProvider app;
   final List<AppTransaction> rows;
+
+  /// Entries picked to sum, change or delete together.
+  final Set<String> picked;
+  final void Function(AppTransaction)? onPick;
   const DesktopTransactionTable(
-      {super.key, required this.app, required this.rows});
+      {super.key,
+      required this.app,
+      required this.rows,
+      this.picked = const {},
+      this.onPick});
   @override
   State<DesktopTransactionTable> createState() =>
       _DesktopTransactionTableState();
@@ -116,7 +124,7 @@ class _DesktopTransactionTableState extends State<DesktopTransactionTable> {
           child: ListView(padding: const EdgeInsets.all(16), children: [
         LayoutBuilder(builder: (context, constraints) {
           // What is left past the fixed columns goes to the ones with text.
-          final room = math.max(0.0, constraints.maxWidth - 1040);
+          final room = math.max(0.0, constraints.maxWidth - 1088);
           return Scrollbar(
               controller: horizontal,
               thumbVisibility: true,
@@ -129,7 +137,18 @@ class _DesktopTransactionTableState extends State<DesktopTransactionTable> {
                     sortAscending: ascending,
                     columnSpacing: 20,
                     horizontalMargin: 12,
-                    showCheckboxColumn: false,
+                    showCheckboxColumn: widget.onPick != null,
+                    checkboxHorizontalMargin: 4,
+                    onSelectAll: widget.onPick == null
+                        ? null
+                        : (all) {
+                            for (final t
+                                in rows.skip(page * pageSize).take(pageSize)) {
+                              if (widget.picked.contains(t.id) != all) {
+                                widget.onPick!(t);
+                              }
+                            }
+                          },
                     columns: [
                       for (final label in [
                         'Data',
@@ -153,49 +172,58 @@ class _DesktopTransactionTableState extends State<DesktopTransactionTable> {
                     rows: rows
                         .skip(page * pageSize)
                         .take(pageSize)
-                        .map((t) => DataRow(cells: [
-                              cell(ptDate(t.date), 88, () => edit(t)),
-                              cell(t.description, 180 + room * .6,
-                                  () => edit(t)),
-                              cell(category(t), 110 + room * .2, () => edit(t)),
-                              cell(account(t), 120 + room * .2, () => edit(t)),
-                              cell(type(t), 100, () => edit(t)),
-                              cell(status(t), 74, () => edit(t)),
-                              cell(
-                                  app.settings.hideBalance
-                                      ? '••••'
-                                      : (t.type == 'income' ? '+' : '-') +
-                                          formatAmount(
-                                              t.amount,
-                                              t.currency.isNotEmpty
-                                                  ? t.currency
-                                                  : app
-                                                          .accountById(
-                                                              t.accountId)
-                                                          ?.currency ??
-                                                      app.settings.currency),
-                                  115,
-                                  () => edit(t),
-                                  amount: true,
-                                  color: amountColor(context, t)),
-                              DataCell(PopupMenuButton<String>(
-                                  tooltip: 'Ações do lançamento',
-                                  onSelected: (action) =>
-                                      edit(t, repeat: action == 'repeat'),
-                                  itemBuilder: (_) => [
-                                        const PopupMenuItem(
-                                            value: 'edit',
-                                            child: Text('Abrir / editar')),
-                                        if (!FinanceRules.isNeutral(
-                                                t, meta(t)) &&
-                                            meta(t).source == 'manual' &&
-                                            meta(t).installmentTotal == null)
-                                          const PopupMenuItem(
-                                              value: 'repeat',
-                                              child:
-                                                  Text('Repetir como novo…')),
-                                      ])),
-                            ]))
+                        .map((t) => DataRow(
+                                selected: widget.picked.contains(t.id),
+                                onSelectChanged: widget.onPick == null
+                                    ? null
+                                    : (_) => widget.onPick!(t),
+                                cells: [
+                                  cell(ptDate(t.date), 88, () => edit(t)),
+                                  cell(t.description, 180 + room * .6,
+                                      () => edit(t)),
+                                  cell(category(t), 110 + room * .2,
+                                      () => edit(t)),
+                                  cell(account(t), 120 + room * .2,
+                                      () => edit(t)),
+                                  cell(type(t), 100, () => edit(t)),
+                                  cell(status(t), 74, () => edit(t)),
+                                  cell(
+                                      app.settings.hideBalance
+                                          ? '••••'
+                                          : (t.type == 'income' ? '+' : '-') +
+                                              formatAmount(
+                                                  t.amount,
+                                                  t.currency.isNotEmpty
+                                                      ? t.currency
+                                                      : app
+                                                              .accountById(
+                                                                  t.accountId)
+                                                              ?.currency ??
+                                                          app.settings
+                                                              .currency),
+                                      115,
+                                      () => edit(t),
+                                      amount: true,
+                                      color: amountColor(context, t)),
+                                  DataCell(PopupMenuButton<String>(
+                                      tooltip: 'Ações do lançamento',
+                                      onSelected: (action) =>
+                                          edit(t, repeat: action == 'repeat'),
+                                      itemBuilder: (_) => [
+                                            const PopupMenuItem(
+                                                value: 'edit',
+                                                child: Text('Abrir / editar')),
+                                            if (!FinanceRules.isNeutral(
+                                                    t, meta(t)) &&
+                                                meta(t).source == 'manual' &&
+                                                meta(t).installmentTotal ==
+                                                    null)
+                                              const PopupMenuItem(
+                                                  value: 'repeat',
+                                                  child: Text(
+                                                      'Repetir como novo…')),
+                                          ])),
+                                ]))
                         .toList(),
                   )));
         }),

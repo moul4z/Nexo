@@ -6,10 +6,12 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:nexo/database/database_platform.dart';
 import 'package:nexo/database/db_helper.dart';
 import 'package:nexo/models/models.dart';
+import 'package:nexo/providers/app_provider.dart';
 import 'package:nexo/screens/investments_screen.dart';
 import 'package:nexo/services/desktop_profile.dart';
 import 'package:nexo/widgets/shared_widgets.dart';
 import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -111,24 +113,26 @@ void main() {
     // "Banco" is the default type of an account. The picker left it out,
     // so the main account was missing from transfers, loans and debts.
     String? picked;
-    await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: AccountCardPicker(accounts: [
-      Account(
-          id: 'main',
-          name: 'Conta fictícia',
-          type: 'bank',
-          currency: 'BRL',
-          balance: 10,
-          colorValue: 0xFF336699),
-      Account(
-          id: 'cash',
-          name: 'Carteira fictícia',
-          type: 'cash',
-          currency: 'BRL',
-          balance: 5,
-          colorValue: 0xFF996633),
-    ], selectedId: null, onSelected: (id) => picked = id))));
+    await tester.pumpWidget(ChangeNotifierProvider(
+        create: (_) => AppProvider(),
+        child: MaterialApp(
+            home: Scaffold(
+                body: AccountCardPicker(accounts: [
+          Account(
+              id: 'main',
+              name: 'Conta fictícia',
+              type: 'bank',
+              currency: 'BRL',
+              balance: 10,
+              colorValue: 0xFF336699),
+          Account(
+              id: 'cash',
+              name: 'Carteira fictícia',
+              type: 'cash',
+              currency: 'BRL',
+              balance: 5,
+              colorValue: 0xFF996633),
+        ], selectedId: null, onSelected: (id) => picked = id)))));
     expect(find.text('Conta fictícia'), findsOneWidget);
     expect(find.text('Carteira fictícia'), findsOneWidget);
     await tester.tap(find.text('Conta fictícia'));

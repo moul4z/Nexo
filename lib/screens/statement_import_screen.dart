@@ -274,7 +274,7 @@ class _StatementImportScreenState extends State<StatementImportScreen> {
     return null;
   }
 
-  double? _parseAmount(String raw) => parseMoney(raw);
+  double? _parseAmount(String raw) => parseDecimal(raw);
 
   bool _looksLikeIncome(String description) {
     final d = description.toLowerCase();
@@ -482,7 +482,7 @@ class _StatementImportScreenState extends State<StatementImportScreen> {
             style: TextStyle(fontWeight: FontWeight.w600)),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: pagePadding(context),
         children: [
           Text(
             'Mercado Pago, Nubank, CSV e OFX',

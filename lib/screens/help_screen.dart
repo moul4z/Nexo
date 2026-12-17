@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/nexo_tokens.dart';
 
 import '../services/help_topics.dart';
 import '../utils/finance_input.dart';
@@ -34,7 +35,7 @@ class _HelpScreenState extends State<HelpScreen> {
       appBar: AppBar(
           title: Text('Ajuda', style: TextStyle(fontWeight: FontWeight.w600))),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: pagePadding(context),
         children: [
           TextField(
             onChanged: (v) => setState(() => _query = v),
@@ -44,6 +45,7 @@ class _HelpScreenState extends State<HelpScreen> {
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
+                      tooltip: 'Limpar busca',
                       icon: const Icon(Icons.close),
                       onPressed: () => setState(() => _query = '')),
             ),

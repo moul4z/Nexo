@@ -6,10 +6,12 @@ import 'balance_check_screen.dart';
 import '../models/models.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
+import '../services/billing_cycle.dart';
 import '../utils/finance_input.dart';
+import '../widgets/nexo_brand.dart';
 import '../widgets/shared_widgets.dart';
-import '../widgets/nexo_ui.dart';
 import 'card_invoice_screen.dart';
+import 'transaction_search_screen.dart';
 
 class AccountsScreen extends StatelessWidget {
   const AccountsScreen({super.key});
@@ -63,33 +65,6 @@ class AccountsScreen extends StatelessWidget {
                       context,
                       MaterialPageRoute(
                           builder: (_) => const BalanceCheckScreen()))),
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              // Big totals and large text shrink instead of pushing the bar.
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150, maxHeight: 48),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('Saldo total',
-                          style: Theme.of(context).textTheme.labelSmall),
-                      Text(
-                        app.settings.hideBalance
-                            ? '••••'
-                            : formatAmount(
-                                app.totalBalanceAll, app.settings.currency),
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: NexoTones.figures),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
           ],
           bottom: const TabBar(
             tabs: [
@@ -166,8 +141,76 @@ class _AccountsList extends StatelessWidget {
     }
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 150),
-      itemCount: accounts.length,
-      itemBuilder: (_, index) => _AccountTile(account: accounts[index]),
+      itemCount: accounts.length + 1,
+      itemBuilder: (_, index) => index == 0
+          ? const _AccountsSummary()
+          : _AccountTile(account: accounts[index - 1]),
+    );
+  }
+}
+
+/// What is in the accounts, what the cards already took and for how many
+/// days the money lasts at the pace of the last four weeks.
+class _AccountsSummary extends StatelessWidget {
+  const _AccountsSummary();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppProvider>();
+    String money(double v) =>
+        formatShown(v, app.settings.currency, app.settings.hideBalance);
+    final accounts = app.accounts
+        .where((a) => a.type != 'credit' && !a.excludeFromTotal)
+        .fold<double>(
+            0, (s, a) => s + app.convertToMain(a.balance, a.currency));
+    final cards = app.accounts
+        .where((a) => a.type == 'credit' && a.balance < 0)
+        .fold<double>(
+            0, (s, a) => s - app.convertToMain(a.balance, a.currency));
+    final room = app.monthlyRoom(DateTime.now());
+    final perDay = (room.fixed + room.daily) / 30;
+    final days =
+        perDay <= 0 || accounts <= 0 ? null : (accounts / perDay).floor();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: NexoInkPanel(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Nas contas', style: TextStyle(color: NexoBrand.onInkMuted)),
+        const SizedBox(height: 4),
+        FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(money(accounts),
+                style: const TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: NexoTones.figures))),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+              child: NexoInkStat(
+                  label: 'Usado nos cartões',
+                  value: money(cards),
+                  color: cards > 0 ? NexoTones.expenseOnInk : null)),
+          const SizedBox(width: 8),
+          Expanded(
+              child: NexoInkStat(
+                  label: 'Cobre',
+                  value: days == null
+                      ? '—'
+                      : days > 365
+                          ? 'mais de 1 ano'
+                          : ptCount(days, 'dia'))),
+        ]),
+        if (days != null && !app.settings.hideBalance)
+          Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                  'Contas fixas e dia a dia somam ${money(perDay)} por dia.',
+                  style: const TextStyle(
+                      color: NexoBrand.onInkMuted, fontSize: 12))),
+      ])),
     );
   }
 }
@@ -192,6 +235,7 @@ class _AccountTile extends StatelessWidget {
     final app = context.watch<AppProvider>();
     final color = Color(account.colorValue);
     final balance = account.balance;
+    final checked = app.accountCheckedUntil(account.id);
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
@@ -199,44 +243,46 @@ class _AccountTile extends StatelessWidget {
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         leading: CircleAvatar(
           backgroundColor: color.withValues(alpha: .15),
-          child: Icon(_accountIcon(account.type), color: color),
+          child: Icon(_accountIcon(account.type),
+              color: NexoTones.category(context, color)),
         ),
-        title:
-            Text(account.name, style: TextStyle(fontWeight: FontWeight.w600)),
+        // Side by side while it fits; with large text the balance goes below.
+        title: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            children: [
+              Text(account.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(
+                app.settings.hideBalance
+                    ? '••••'
+                    : formatAmount(balance, account.currency),
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: NexoTones.figures,
+                    color: balance < 0
+                        ? Theme.of(context).colorScheme.error
+                        : Theme.of(context).colorScheme.onSurface),
+              ),
+            ]),
         subtitle: Text([
           _typeLabel(),
-          account.currency,
+          if (account.currency != 'BRL') account.currency,
+          checked == null
+              ? ptCount(
+                  app.getAccountTransactions(account.id).length, 'lançamento')
+              : 'conferida até ${ptShortDate(checked)}',
           if (account.excludeFromTotal) 'fora do saldo total',
-        ].join(' • ')),
-        trailing: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 160, maxHeight: 44),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerRight,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  app.settings.hideBalance
-                      ? '••••'
-                      : formatAmount(balance, account.currency),
-                  style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: NexoTones.figures,
-                      color: balance < 0
-                          ? Theme.of(context).colorScheme.error
-                          : null),
-                ),
-                Text(
-                  ptCount(app.getAccountTransactions(account.id).length,
-                      'lançamento'),
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ],
-            ),
-          ),
-        ),
-        onTap: () => AccountsScreen.openSheet(context, existing: account),
+        ].join(' · ')),
+        onTap: () => account.isGold
+            ? AccountsScreen.openSheet(context, existing: account)
+            : Navigator.push(
+                context,
+                NexoRoute<void>(
+                    builder: (_) => TransactionSearchScreen(
+                        accountId: account.id, autofocus: false))),
         onLongPress: () => _confirmDelete(context, account),
       ),
     );
@@ -259,8 +305,71 @@ class _CardsList extends StatelessWidget {
     }
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 150),
-      itemCount: cards.length,
-      itemBuilder: (_, index) => _CardTile(card: cards[index]),
+      itemCount: cards.length + 1,
+      itemBuilder: (_, index) => index == 0
+          ? _CardsSummary(cards: cards)
+          : _CardTile(card: cards[index - 1]),
+    );
+  }
+}
+
+/// What the open invoices take, what is still free and which card gives the
+/// longest time to pay a purchase made today.
+class _CardsSummary extends StatelessWidget {
+  final List<Account> cards;
+  const _CardsSummary({required this.cards});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppProvider>();
+    final credit = cards.where((c) => c.type == 'credit').toList();
+    if (credit.isEmpty) return const SizedBox.shrink();
+    String money(double v) =>
+        formatShown(v, app.settings.currency, app.settings.hideBalance);
+    final used = credit.fold<double>(
+        0,
+        (s, c) =>
+            s +
+            (c.balance < 0 ? app.convertToMain(-c.balance, c.currency) : 0));
+    final limited = credit.where((c) => c.creditLimit != null).toList();
+    final free = limited.fold<double>(
+        0,
+        (s, c) =>
+            s +
+            app.convertToMain(
+                (c.creditLimit! + c.balance).clamp(0, double.infinity),
+                c.currency));
+    final now = DateTime.now();
+    final options = [
+      for (final c in credit)
+        if (c.statementDay != null && c.dueDay != null)
+          (
+            card: c,
+            due: BillingCycle.forDate(now, c.statementDay, c.dueDay).due!
+          )
+    ]..sort((a, b) => b.due.compareTo(a.due));
+    final best = options.firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: NexoInkPanel(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+              child: NexoInkStat(label: 'Usado no total', value: money(used))),
+          const SizedBox(width: 8),
+          if (limited.isNotEmpty)
+            Expanded(
+                child: NexoInkStat(label: 'Limite livre', value: money(free))),
+        ]),
+        if (best != null)
+          Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(options.length > 1 &&
+                      options.last.due.isBefore(best.due)
+                  ? 'Comprando hoje, ${best.card.name} dá mais prazo: vence ${ptShortDate(best.due)}.'
+                  : 'Compra feita hoje vence ${ptShortDate(best.due)}.')),
+      ])),
     );
   }
 }
@@ -703,6 +812,7 @@ class _AccountEditorState extends State<_AccountEditor> {
                   ),
                   IconButton(
                       onPressed: () => Navigator.pop(context),
+                      tooltip: 'Fechar',
                       icon: const Icon(Icons.close_rounded)),
                 ],
               ),

@@ -6,6 +6,9 @@ import '../models/models.dart';
 import '../providers/app_provider.dart';
 import '../services/transaction_metadata_service.dart';
 import '../theme/app_theme.dart';
+import '../database/db_helper.dart';
+import '../utils/snackbar.dart';
+import 'accounts_screen.dart';
 import 'add_transaction_screen.dart';
 import '../services/transaction_filter.dart';
 import '../utils/finance_input.dart';
@@ -18,8 +21,11 @@ import '../widgets/shared_widgets.dart' show CategoryDot;
 class TransactionSearchScreen extends StatefulWidget {
   final FocusNode? searchFocus;
   final bool autofocus;
+
+  /// Opens as the statement of one account.
+  final String? accountId;
   const TransactionSearchScreen(
-      {super.key, this.searchFocus, this.autofocus = true});
+      {super.key, this.searchFocus, this.autofocus = true, this.accountId});
 
   @override
   State<TransactionSearchScreen> createState() =>
@@ -33,7 +39,107 @@ class _TransactionSearchScreenState extends State<TransactionSearchScreen> {
 
   /// Month in view; null shows every month. A search always looks at all.
   DateTime? _month = DateTime(DateTime.now().year, DateTime.now().month);
-  TransactionFilter _filter = TransactionFilter();
+  late TransactionFilter _filter = TransactionFilter()
+    ..accountId = widget.accountId;
+
+  /// Entries a bank movement is tied to (Open Finance).
+  Set<String> _seen = const {};
+
+  /// Entries picked to sum, change or delete together.
+  final _picked = <String>{};
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSeen();
+  }
+
+  Future<void> _loadSeen() async {
+    final rows = await (await DBHelper.database).query(
+        'notification_suggestions',
+        columns: ['transaction_id'],
+        where: "app_id = 'pluggy' AND transaction_id IS NOT NULL");
+    if (mounted) {
+      setState(() => _seen = {for (final r in rows) '${r['transaction_id']}'});
+    }
+  }
+
+  void _pick(AppTransaction t) => setState(
+      () => _picked.contains(t.id) ? _picked.remove(t.id) : _picked.add(t.id));
+
+  /// Runs one change on the picked entries and says what happened.
+  Future<void> _apply(Future<int> Function(AppProvider app) change,
+      String Function(int) done) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final app = context.read<AppProvider>();
+    try {
+      final count = await change(app);
+      if (!mounted) return;
+      setState(_picked.clear);
+      showAppSnackbar(context, done(count));
+    } catch (e) {
+      if (mounted) {
+        showAppSnackbar(
+            context, failureReason(e) ?? 'Não foi possível concluir.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _changeCategory(List<AppTransaction> rows) async {
+    final app = context.read<AppProvider>();
+    final types = {for (final t in rows) t.type};
+    if (types.length > 1) {
+      showAppSnackbar(context,
+          'Escolha só despesas ou só receitas para mudar a categoria.');
+      return;
+    }
+    final id = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (ctx) => ListView(shrinkWrap: true, children: [
+              ListTile(
+                  title: Text(
+                      'Categoria de ${ptCount(rows.length, 'lançamento')}',
+                      style: const TextStyle(fontWeight: FontWeight.w600))),
+              for (final c
+                  in app.categories.where((c) => c.type == types.single))
+                ListTile(
+                    leading: CategoryDot(category: c, size: 36),
+                    title: Text(c.name),
+                    onTap: () => Navigator.pop(ctx, c.id)),
+            ]));
+    if (id == null || !mounted) return;
+    await _apply(
+        (app) => app.updateTransactionsBulk([for (final t in rows) t.id],
+            categoryId: id),
+        (n) => '${ptCount(n, 'lançamento')} em ${app.categoryById(id)?.name}');
+  }
+
+  Future<void> _deletePicked(List<AppTransaction> rows) async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+                title: Text('Excluir ${ptCount(rows.length, 'lançamento')}?'),
+                content: const Text(
+                    'O efeito de cada um no saldo é desfeito. Transferências e pagamentos de fatura saem com os dois lados. Não dá para desfazer.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(d, false),
+                      child: const Text('Cancelar')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(d, true),
+                      child: const Text('Excluir')),
+                ]));
+    if (ok != true || !mounted) return;
+    await _apply((app) => app.deleteTransactions([for (final t in rows) t.id]),
+        (n) => '${ptCount(n, 'lançamento excluído', 'lançamentos excluídos')}');
+  }
 
   Future<void> _filters() async {
     final previous = _filter.copy();
@@ -105,6 +211,12 @@ class _TransactionSearchScreenState extends State<TransactionSearchScreen> {
                         _filter.expenseClass,
                         {'normal': 'Normal', 'extraordinary': 'Pontual'},
                         (v) => _filter.expenseClass = v),
+                    if (_seen.isNotEmpty)
+                      choice(
+                          'No banco (Open Finance)',
+                          _filter.bank,
+                          {'seen': 'O banco confirmou', 'unseen': 'Só no Nexo'},
+                          (v) => _filter.bank = v),
                     CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Somente parcelados'),
@@ -200,222 +312,269 @@ class _TransactionSearchScreenState extends State<TransactionSearchScreen> {
     final app = context.watch<AppProvider>();
     final transactions = List<AppTransaction>.from(app.transactions)
       ..sort((a, b) => b.date.compareTo(a.date));
-
-    return Scaffold(
-      appBar: AppBar(
-        actions: [
-          IconButton(
-              tooltip: 'Novo lançamento (Ctrl+N)',
-              icon: const Icon(Icons.add),
-              onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const AddTransactionScreen()))),
-          // A filter left on hides entries: the button says so (UX-07).
-          IconButton(
-              tooltip: _filter.count == 0
-                  ? 'Filtros'
-                  : 'Filtros (${_filter.count} ativo${_filter.count == 1 ? '' : 's'})',
-              onPressed: _filters,
-              icon: Badge(
-                  isLabelVisible: _filter.count > 0,
-                  label: Text('${_filter.count}'),
-                  child: Icon(_filter.count == 0
-                      ? Icons.filter_alt_outlined
-                      : Icons.filter_alt)))
-        ],
-        title: Text('Extrato', style: TextStyle(fontWeight: FontWeight.w600)),
-      ),
-      body: Builder(
-        builder: (context) {
-          final meta = app.transactionMetadata;
-          final searching = _query.trim().isNotEmpty;
-          final searchedCents = TransactionFilter.searchedCents(_query);
-          final month = _month;
-          final filtered = transactions.where((tx) {
-            if (!searching &&
-                month != null &&
-                (tx.date.year != month.year || tx.date.month != month.month)) {
-              return false;
-            }
-            final m = meta[tx.id] ?? TransactionMetadata(transactionId: tx.id);
-            if (!TransactionFilter.matchesType(tx, m, _type) ||
-                !_filter.matches(tx, m)) return false;
-            if (_query.trim().isEmpty) return true;
-            final q = _query.toLowerCase().trim();
-            final account = app.accountById(tx.accountId)?.name ?? '';
-            final category = app.categoryLabel(tx);
-            final subcategory = meta[tx.id]?.subcategory ?? '';
-            // "55,90" finds the entries of that amount (UX-06).
-            return (searchedCents != null &&
-                    (tx.amount * 100).round() == searchedCents) ||
-                tx.description.toLowerCase().contains(q) ||
-                tx.note.toLowerCase().contains(q) ||
-                account.toLowerCase().contains(q) ||
-                category.toLowerCase().contains(q) ||
-                subcategory.toLowerCase().contains(q) ||
-                DateFormat('dd/MM/yyyy').format(tx.date).contains(q);
-          }).toList();
-
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: TextField(
-                  controller: _controller,
-                  focusNode: widget.searchFocus,
-                  autofocus: widget.autofocus,
-                  onChanged: (value) => setState(() => _query = value),
-                  decoration: InputDecoration(
-                    hintText: 'Buscar por descrição, valor ou data',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _query.isEmpty
+    final meta = app.transactionMetadata;
+    final searching = _query.trim().isNotEmpty;
+    final searchedCents = TransactionFilter.searchedCents(_query);
+    final month = _month;
+    final filtered = transactions.where((tx) {
+      if (!searching &&
+          month != null &&
+          (tx.date.year != month.year || tx.date.month != month.month)) {
+        return false;
+      }
+      final m = meta[tx.id] ?? TransactionMetadata(transactionId: tx.id);
+      if (!TransactionFilter.matchesType(tx, m, _type) ||
+          !_filter.matches(tx, m) ||
+          (_filter.bank != null &&
+              (_filter.bank == 'seen') != _seen.contains(tx.id))) {
+        return false;
+      }
+      if (_query.trim().isEmpty) return true;
+      final q = _query.toLowerCase().trim();
+      final account = app.accountById(tx.accountId)?.name ?? '';
+      final category = app.categoryLabel(tx);
+      final subcategory = meta[tx.id]?.subcategory ?? '';
+      // "55,90" finds the entries of that amount (UX-06).
+      return (searchedCents != null &&
+              (tx.amount * 100).round() == searchedCents) ||
+          tx.description.toLowerCase().contains(q) ||
+          tx.note.toLowerCase().contains(q) ||
+          account.toLowerCase().contains(q) ||
+          category.toLowerCase().contains(q) ||
+          subcategory.toLowerCase().contains(q) ||
+          DateFormat('dd/MM/yyyy').format(tx.date).contains(q);
+    }).toList();
+    final account =
+        widget.accountId == null ? null : app.accountById(widget.accountId!);
+    // The account of the screen itself is not a filter the person set.
+    final filters = _filter.count -
+        (account != null && _filter.accountId == account.id ? 1 : 0);
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final picked = filtered.where((t) => _picked.contains(t.id)).toList();
+    var sum = 0.0;
+    for (final t in picked) {
+      sum += t.type == 'income' ? _main(app, t) : -_main(app, t);
+    }
+    final head =
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Row(children: [
+          Expanded(
+              child: Text(
+                  searching
+                      ? 'Busca em todos os meses'
+                      : month == null
+                          ? 'Todos os meses'
+                          : 'Mês em vista',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant))),
+          ConstrainedBox(
+            constraints:
+                BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 32),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                NexoMonthPill(
+                    label: month == null ? 'Todos' : ptMonthYear(month),
+                    onPrevious: () => setState(() => _month = month == null
+                        ? DateTime(DateTime.now().year, DateTime.now().month)
+                        : DateTime(month.year, month.month - 1)),
+                    onNext: month == null ||
+                            (month.year == DateTime.now().year &&
+                                month.month == DateTime.now().month)
                         ? null
-                        : IconButton(
-                            onPressed: () {
-                              _controller.clear();
-                              setState(() => _query = '');
-                            },
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                  ),
-                ),
+                        : () => setState(() =>
+                            _month = DateTime(month.year, month.month + 1))),
+                const SizedBox(width: 6),
+                IconButton(
+                    tooltip: month == null ? 'Só este mês' : 'Todos os meses',
+                    onPressed: () => setState(() => _month = month == null
+                        ? DateTime(DateTime.now().year, DateTime.now().month)
+                        : null),
+                    icon: Icon(month == null
+                        ? Icons.calendar_month_outlined
+                        : Icons.all_inclusive)),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            _TypeChip(
+              label: 'Todos',
+              value: 'all',
+              current: _type,
+              onTap: (v) => setState(() => _type = v),
+            ),
+            _TypeChip(
+              label: 'Despesas',
+              value: 'expense',
+              current: _type,
+              onTap: (v) => setState(() => _type = v),
+            ),
+            _TypeChip(
+              label: 'Receitas',
+              value: 'income',
+              current: _type,
+              onTap: (v) => setState(() => _type = v),
+            ),
+            _TypeChip(
+                label: 'Neutros',
+                value: 'neutral',
+                current: _type,
+                onTap: (v) => setState(() => _type = v)),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            '${filtered.length} lançamento${filtered.length == 1 ? '' : 's'}',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          if (filtered.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _Totals(app: app, rows: filtered),
+          ],
+        ]),
+      ),
+    ]);
+    Future<void> open(AppTransaction tx) async {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AddTransactionScreen(
+            existing: tx,
+            initialType: tx.type,
+          ),
+        ),
+      );
+      if (mounted) setState(() {});
+    }
+
+    const empty = Padding(
+      padding: EdgeInsets.all(32),
+      child: Text(
+        'Nenhum lançamento encontrado. Tente outro termo ou filtro.',
+        textAlign: TextAlign.center,
+      ),
+    );
+    return PopScope(
+      canPop: picked.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_picked.clear);
+      },
+      child: Scaffold(
+        appBar: picked.isNotEmpty
+            ? AppBar(
+                leading: IconButton(
+                    tooltip: 'Cancelar seleção',
+                    onPressed: () => setState(_picked.clear),
+                    icon: const Icon(Icons.close)),
+                title: Text(
+                    app.settings.hideBalance
+                        ? '${picked.length}'
+                        : '${picked.length} · ${formatAmount(sum, app.settings.currency)}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: NexoTones.figures)),
+                actions: [
+                  IconButton(
+                      tooltip: 'Mudar categoria',
+                      onPressed: _busy ? null : () => _changeCategory(picked),
+                      icon: const Icon(Icons.sell_outlined)),
+                  IconButton(
+                      tooltip: 'Excluir selecionados',
+                      onPressed: _busy ? null : () => _deletePicked(picked),
+                      icon: const Icon(Icons.delete_outline_rounded)),
+                ],
+              )
+            : AppBar(
+                actions: [
+                  if (account != null)
+                    IconButton(
+                        tooltip: 'Editar conta',
+                        onPressed: () => AccountsScreen.openSheet(context,
+                            existing: account),
+                        icon: const Icon(Icons.edit_outlined)),
+                  IconButton(
+                      tooltip: 'Novo lançamento (Ctrl+N)',
+                      icon: const Icon(Icons.add),
+                      onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const AddTransactionScreen()))),
+                  // A filter left on hides entries: the button says so (UX-07).
+                  IconButton(
+                      tooltip: filters == 0
+                          ? 'Filtros'
+                          : 'Filtros (${ptCount(filters, 'ativo')})',
+                      onPressed: _filters,
+                      icon: Badge(
+                          isLabelVisible: filters > 0,
+                          label: Text('$filters'),
+                          child: Icon(filters == 0
+                              ? Icons.filter_alt_outlined
+                              : Icons.filter_alt)))
+                ],
+                title: Text(account?.name ?? 'Extrato',
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Row(children: [
-                  Expanded(
-                      child: Text(
-                          searching
-                              ? 'Busca em todos os meses'
-                              : month == null
-                                  ? 'Todos os meses'
-                                  : 'Mês em vista',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelLarge
-                              ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant))),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                        maxWidth: MediaQuery.sizeOf(context).width - 32),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        NexoMonthPill(
-                            label: month == null ? 'Todos' : ptMonthYear(month),
-                            onPrevious: () => setState(() => _month = month ==
-                                    null
-                                ? DateTime(
-                                    DateTime.now().year, DateTime.now().month)
-                                : DateTime(month.year, month.month - 1)),
-                            onNext: month == null ||
-                                    (month.year == DateTime.now().year &&
-                                        month.month == DateTime.now().month)
-                                ? null
-                                : () => setState(() => _month =
-                                    DateTime(month.year, month.month + 1))),
-                        const SizedBox(width: 6),
-                        IconButton(
-                            tooltip: month == null
-                                ? 'Só este mês'
-                                : 'Todos os meses',
-                            onPressed: () => setState(() => _month = month ==
-                                    null
-                                ? DateTime(
-                                    DateTime.now().year, DateTime.now().month)
-                                : null),
-                            icon: Icon(month == null
-                                ? Icons.calendar_month_outlined
-                                : Icons.all_inclusive)),
-                      ]),
-                    ),
-                  ),
-                ]),
-              ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    _TypeChip(
-                      label: 'Todos',
-                      value: 'all',
-                      current: _type,
-                      onTap: (v) => setState(() => _type = v),
-                    ),
-                    _TypeChip(
-                      label: 'Despesas',
-                      value: 'expense',
-                      current: _type,
-                      onTap: (v) => setState(() => _type = v),
-                    ),
-                    _TypeChip(
-                      label: 'Receitas',
-                      value: 'income',
-                      current: _type,
-                      onTap: (v) => setState(() => _type = v),
-                    ),
-                    _TypeChip(
-                        label: 'Neutros',
-                        value: 'neutral',
-                        current: _type,
-                        onTap: (v) => setState(() => _type = v)),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${filtered.length} lançamento${filtered.length == 1 ? '' : 's'}',
-                        style: Theme.of(context).textTheme.labelMedium,
+        body: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: TextField(
+              controller: _controller,
+              focusNode: widget.searchFocus,
+              autofocus: widget.autofocus,
+              onChanged: (value) => setState(() => _query = value),
+              decoration: InputDecoration(
+                hintText: 'Buscar por descrição, valor ou data',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        onPressed: () {
+                          _controller.clear();
+                          setState(() => _query = '');
+                        },
+                        tooltip: 'Limpar busca',
+                        icon: const Icon(Icons.close_rounded),
                       ),
-                      if (filtered.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        _Totals(app: app, rows: filtered),
-                      ],
-                    ]),
               ),
-              Expanded(
-                child: filtered.isEmpty
-                    ? const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(32),
-                          child: Text(
-                            'Nenhum lançamento encontrado. Tente outro termo ou filtro.',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      )
-                    : MediaQuery.sizeOf(context).width >= 900
-                        ? DesktopTransactionTable(app: app, rows: filtered)
-                        : _DayList(
-                            app: app,
-                            rows: filtered,
-                            onOpen: (tx) async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => AddTransactionScreen(
-                                    existing: tx,
-                                    initialType: tx.type,
-                                  ),
-                                ),
-                              );
-                              if (mounted) setState(() {});
-                            },
-                          ),
-              ),
-            ],
-          );
-        },
+            ),
+          ),
+          if (wide) head,
+          Expanded(
+            child: wide && filtered.isEmpty
+                ? const Center(child: empty)
+                : wide
+                    ? DesktopTransactionTable(
+                        app: app,
+                        rows: filtered,
+                        picked: _picked,
+                        onPick: _pick)
+                    // On a phone only the search stays; the rest scrolls away.
+                    : _DayList(
+                        oneAccount: account != null,
+                        app: app,
+                        rows: filtered,
+                        header: filtered.isEmpty
+                            ? Column(children: [head, empty])
+                            : head,
+                        picked: _picked,
+                        onPick: _pick,
+                        onOpen: picked.isEmpty ? open : _pick),
+          ),
+        ]),
       ),
     );
   }
@@ -504,8 +663,22 @@ class _Totals extends StatelessWidget {
 class _DayList extends StatelessWidget {
   final AppProvider app;
   final List<AppTransaction> rows;
-  final void Function(AppTransaction) onOpen;
-  const _DayList({required this.app, required this.rows, required this.onOpen});
+  final void Function(AppTransaction) onOpen, onPick;
+
+  /// Month, filters and totals: first in the list, so they scroll away.
+  final Widget header;
+  final Set<String> picked;
+
+  /// The screen of one account does not repeat its name in every row.
+  final bool oneAccount;
+  const _DayList(
+      {required this.app,
+      required this.oneAccount,
+      required this.rows,
+      required this.header,
+      required this.picked,
+      required this.onPick,
+      required this.onOpen});
 
   String _day(DateTime d) {
     final now = DateTime.now();
@@ -538,14 +711,16 @@ class _DayList extends StatelessWidget {
     final theme = Theme.of(context);
     final hidden = app.settings.hideBalance;
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-      itemCount: items.length,
-      itemBuilder: (context, index) {
+      padding: const EdgeInsets.only(bottom: 24),
+      itemCount: items.length + 1,
+      itemBuilder: (context, position) {
+        if (position == 0) return header;
+        final index = position - 1;
         final item = items[index];
         if (item is DateTime) {
           final value = net[item] ?? 0;
           return Padding(
-            padding: const EdgeInsets.fromLTRB(8, 16, 8, 6),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
             child: Row(children: [
               Expanded(
                   child: Text(_day(item),
@@ -591,58 +766,80 @@ class _DayList extends StatelessWidget {
         final radius = BorderRadius.vertical(
             top: Radius.circular(first ? NexoRadius.card : 0),
             bottom: Radius.circular(last ? NexoRadius.card : 0));
-        return Material(
-          color: theme.colorScheme.surfaceContainerLow,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(
-              shape: RoundedRectangleBorder(borderRadius: radius),
-              leading: neutral
-                  ? CircleAvatar(
-                      radius: 20,
-                      backgroundColor: theme.colorScheme.surfaceContainerHigh,
-                      child: const Icon(Icons.swap_horiz, size: 20))
-                  : CategoryDot(category: category, size: 40),
-              title: Text(
-                tx.description.trim().isEmpty
-                    ? (category?.name ?? 'Lançamento')
-                    : tx.description,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                [
-                  if (account != null) account.name,
-                  if (category != null && !neutral) category.name,
-                  if ((m?.subcategory ?? '').isNotEmpty) m!.subcategory,
-                  // Paid is the normal case; only the exceptions are said.
-                  if (status != 'Pago' && status != 'Recebido') status,
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 130),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                      hidden
-                          ? '••••'
-                          : '${income ? '+' : '-'}${formatAmount(tx.amount, currency)}',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: color,
-                          fontFeatures: NexoTones.figures)),
-                ),
-              ),
-              onTap: () => onOpen(tx),
-            ),
-            if (!last) const Divider(height: 1, indent: 72),
-          ]),
+        final selected = picked.contains(tx.id);
+        // With large text the amount goes below the name instead of cutting it.
+        final large = MediaQuery.textScalerOf(context).scale(1) > 1.15;
+        final name = Text(
+          tx.description.trim().isEmpty
+              ? (category?.name ?? 'Lançamento')
+              : tx.description,
+          maxLines: large ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w600),
         );
+        final amount = Text(
+            hidden
+                ? '••••'
+                : '${income ? '+' : '-'}${formatAmount(tx.amount, currency)}',
+            style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: color,
+                fontFeatures: NexoTones.figures));
+        return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Material(
+              color: selected
+                  ? theme.colorScheme.secondaryContainer
+                  : theme.colorScheme.surfaceContainerLow,
+              borderRadius: radius,
+              clipBehavior: Clip.antiAlias,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: radius),
+                  leading: selected
+                      ? const CircleAvatar(
+                          radius: 20, child: Icon(Icons.check, size: 20))
+                      : neutral
+                          ? CircleAvatar(
+                              radius: 20,
+                              backgroundColor:
+                                  theme.colorScheme.surfaceContainerHigh,
+                              child: const Icon(Icons.swap_horiz, size: 20))
+                          : CategoryDot(category: category, size: 40),
+                  title: large
+                      ? Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          children: [name, amount])
+                      : name,
+                  subtitle: Text(
+                    [
+                      if (account != null && !oneAccount) account.name,
+                      if (category != null && !neutral) category.name,
+                      if ((m?.subcategory ?? '').isNotEmpty) m!.subcategory,
+                      // Paid is the normal case; only the exceptions are said.
+                      if (status != 'Pago' && status != 'Recebido') status,
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: large
+                      ? null
+                      : ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 130),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: amount,
+                          ),
+                        ),
+                  selected: selected,
+                  onTap: () => onOpen(tx),
+                  onLongPress: () => onPick(tx),
+                ),
+                if (!last) const Divider(height: 1, indent: 72),
+              ]),
+            ));
       },
     );
   }

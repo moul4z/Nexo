@@ -18,6 +18,8 @@ import '../services/inbox_writer.dart';
 import '../services/bank_notices.dart';
 import '../services/reconciliation.dart';
 import '../widgets/nexo_ui.dart';
+import '../widgets/shared_widgets.dart' show EmptyState;
+import 'sync_settings_screen.dart';
 import '../utils/snackbar.dart';
 import '../services/category_memory.dart';
 import '../services/subscription_detector.dart';
@@ -659,485 +661,486 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen>
         ]),
         body: RefreshIndicator(
           onRefresh: () => reload(force: true),
-          child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                if (error != null)
-                  Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(error!, style: TextStyle(color: cs.error))),
-                if (_freshness != null)
-                  Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(Icons.schedule, size: 18, color: cs.tertiary),
-                            const SizedBox(width: 6),
-                            Expanded(child: Text(_freshness!)),
-                          ])),
-                if (_lastRead != null)
-                  Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(children: [
-                        Icon(Icons.sync, size: 18, color: cs.onSurfaceVariant),
+          child: ListView(padding: pagePadding(context), children: [
+            if (error != null)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(error!, style: TextStyle(color: cs.error))),
+            if (_freshness != null)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.schedule, size: 18, color: cs.tertiary),
                         const SizedBox(width: 6),
-                        Expanded(
-                            child: Text(
-                                'Banco lido em ${DateFormat('dd/MM').format(_lastRead!)} às ${DateFormat('HH:mm').format(_lastRead!)}. A próxima leitura costuma chegar na manhã seguinte.',
-                                style: TextStyle(color: cs.onSurfaceVariant))),
+                        Expanded(child: Text(_freshness!)),
                       ])),
-                if (state == null && error == null)
-                  const LinearProgressIndicator(),
-                if (day != null)
-                  Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: InputChip(
-                          label: Text(
-                              'Só ${DateFormat('dd/MM').format(day)} · ver tudo'),
-                          onDeleted: () => setState(() => _day = null),
-                          onPressed: () => setState(() => _day = null))),
-                if (state != null) ...[
-                  Text(
-                      needs == 0
-                          ? PluggyInbox.instance == null &&
-                                  resolved.isEmpty &&
-                                  deferred.isEmpty
-                              ? 'Nada para revisar. As movimentações chegam pelo Open Finance, com a sincronização ligada (Mais › Conexões com bancos).'
-                              : 'Tudo em dia. Nada precisa de você agora.'
-                          : '${ptCount(needs, 'movimentação precisa', 'movimentações precisam')} de você. O app já resolveu o que era repetitivo.',
-                      style: Theme.of(context).textTheme.bodyMedium),
-                  if (_vanished > 0) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                        '${ptCount(_vanished, 'compra pendente saiu', 'compras pendentes saíram')} da lista: o banco não mostra mais (cancelada?). Se voltar com outro código, o app reconhece.',
-                        style: TextStyle(color: cs.onSurfaceVariant)),
-                  ],
-                  const SizedBox(height: 12),
-                ],
-                if (resolved.isNotEmpty)
-                  NexoCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(children: [
+            if (_lastRead != null)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(children: [
+                    Icon(Icons.sync, size: 18, color: cs.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Expanded(
+                        child: Text(
+                            'Banco lido em ${DateFormat('dd/MM').format(_lastRead!)} às ${DateFormat('HH:mm').format(_lastRead!)}. A próxima leitura costuma chegar na manhã seguinte.',
+                            style: TextStyle(color: cs.onSurfaceVariant))),
+                  ])),
+            if (state == null && error == null) const LinearProgressIndicator(),
+            if (day != null)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: InputChip(
+                      label: Text(
+                          'Só ${DateFormat('dd/MM').format(day)} · ver tudo'),
+                      onDeleted: () => setState(() => _day = null),
+                      onPressed: () => setState(() => _day = null))),
+            if (state != null) ...[
+              if (needs == 0 &&
+                  PluggyInbox.instance == null &&
+                  resolved.isEmpty &&
+                  deferred.isEmpty)
+                Padding(
+                    padding: const EdgeInsets.only(top: 48),
+                    child: EmptyState(
+                        icon: Icons.inbox_outlined,
+                        message: 'Nada para revisar',
+                        subMessage:
+                            'As movimentações do banco chegam aqui pelo Open Finance, com a sincronização ligada.',
+                        action: 'Sincronizar dispositivos',
+                        actionIcon: Icons.sync,
+                        onAction: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                                builder: (_) => const SyncSettingsScreen()))))
+              else
+                Text(
+                    needs == 0
+                        ? 'Tudo em dia. Nada precisa de você agora.'
+                        : '${ptCount(needs, 'movimentação precisa', 'movimentações precisam')} de você. O app já resolveu o que era repetitivo.',
+                    style: Theme.of(context).textTheme.bodyMedium),
+              if (_vanished > 0) ...[
+                const SizedBox(height: 4),
+                Text(
+                    '${ptCount(_vanished, 'compra pendente saiu', 'compras pendentes saíram')} da lista: o banco não mostra mais (cancelada?). Se voltar com outro código, o app reconhece.',
+                    style: TextStyle(color: cs.onSurfaceVariant)),
+              ],
+              const SizedBox(height: 12),
+            ],
+            if (resolved.isNotEmpty)
+              NexoCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(children: [
+                    ListTile(
+                        leading: Icon(Icons.auto_awesome, color: cs.primary),
+                        title: Text(
+                            '${ptCount(resolved.length, 'resolvida')} automaticamente'),
+                        subtitle: const Text(
+                            'Já lançadas, entre suas contas, estornos, reservas e rendimentos'),
+                        trailing: Icon(_showResolved
+                            ? Icons.expand_less
+                            : Icons.expand_more),
+                        onTap: () =>
+                            setState(() => _showResolved = !_showResolved)),
+                    if (_showResolved)
+                      for (final r in resolved.take(60))
                         ListTile(
-                            leading:
-                                Icon(Icons.auto_awesome, color: cs.primary),
-                            title: Text(
-                                '${ptCount(resolved.length, 'resolvida')} automaticamente'),
-                            subtitle: const Text(
-                                'Já lançadas, entre suas contas, estornos, reservas e rendimentos'),
-                            trailing: Icon(_showResolved
-                                ? Icons.expand_less
-                                : Icons.expand_more),
-                            onTap: () =>
-                                setState(() => _showResolved = !_showResolved)),
-                        if (_showResolved)
-                          for (final r in resolved.take(60))
-                            ListTile(
-                                dense: true,
-                                title: Text(
-                                    hidden ? 'Movimentação' : r.description,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis),
-                                subtitle: Text(
-                                    '${InboxReconciler.reasonLabel(r.reason)} · ${money(r.amountCents)}'),
-                                trailing: r.undoable
-                                    ? TextButton(
-                                        onPressed: () => _act(
-                                            () => InboxReconciler.undo(r,
-                                                writer: _writer()),
-                                            r.created || r.iof != null
-                                                ? 'Desfeito. Voltou para a revisão.'
-                                                : 'Voltou para a revisão.'),
-                                        child: const Text('Desfazer'))
-                                    : null),
+                            dense: true,
+                            title: Text(hidden ? 'Movimentação' : r.description,
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(
+                                '${InboxReconciler.reasonLabel(r.reason)} · ${money(r.amountCents)}'),
+                            trailing: r.undoable
+                                ? TextButton(
+                                    onPressed: () => _act(
+                                        () => InboxReconciler.undo(r,
+                                            writer: _writer()),
+                                        r.created || r.iof != null
+                                            ? 'Desfeito. Voltou para a revisão.'
+                                            : 'Voltou para a revisão.'),
+                                    child: const Text('Desfazer'))
+                                : null),
+                  ])),
+            if (deferred.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              NexoCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Icon(Icons.phone_android, color: cs.primary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: Text(
+                                  '${ptCount(deferred.length, 'movimentação', 'movimentações')} que o celular lança sozinho',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600))),
+                        ]),
+                        const SizedBox(height: 4),
+                        Text(
+                            'Rendimentos, transferências entre suas contas, IOF e regras. Só um aparelho lança sozinho, para nada entrar em dobro.',
+                            style: small),
+                        const SizedBox(height: 4),
+                        for (final m in deferred.take(6))
+                          Text(
+                              '• ${hidden ? 'Movimentação' : m.movement.description} · ${money(m.movement.amountCents)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: small),
+                        if (deferred.length > 6)
+                          Text('… e mais ${deferred.length - 6}', style: small),
+                        const SizedBox(height: 6),
+                        TextButton(
+                            onPressed: () => reload(createHere: true),
+                            child: const Text('Lançar agora neste aparelho')),
                       ])),
-                if (deferred.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  NexoCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(children: [
-                              Icon(Icons.phone_android, color: cs.primary),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                  child: Text(
-                                      '${ptCount(deferred.length, 'movimentação', 'movimentações')} que o celular lança sozinho',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w600))),
-                            ]),
-                            const SizedBox(height: 4),
+            ],
+            if (maybe.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              NexoSectionTitle('Na dúvida',
+                  subtitle: 'Parece um lançamento que você já fez',
+                  icon: Icons.help_outline,
+                  action: maybe.where((m) => !m.wrongAccount).length > 1
+                      ? 'É o mesmo em todas'
+                      : null, onAction: () async {
+                final all = maybe.where((m) => !m.wrongAccount).toList();
+                if (await _confirmMany(all.length, 'movimentações',
+                    verb: 'Vincular',
+                    body:
+                        'Cada movimentação do banco fica ligada ao lançamento parecido que já existe. Nada é lançado de novo.')) {
+                  await _act(() async {
+                    for (final m in all) {
+                      await InboxReconciler.link(
+                          m.movement.id, m.transaction!.id);
+                    }
+                  }, '${all.length} vinculadas. Nada foi lançado de novo.');
+                }
+              }),
+              const SizedBox(height: 8),
+              for (final m in maybe)
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: movementCard(m,
+                        hint: Text(
+                            'No Nexo: ${hidden ? 'lançamento' : m.transaction!.description} · ${hidden ? '••••' : formatAmount(m.transaction!.amount, 'BRL')} · ${DateFormat('dd/MM').format(m.transaction!.date)}',
+                            style: TextStyle(color: cs.primary)),
+                        extra: [
+                          FilledButton.tonal(
+                              onPressed: () => _act(
+                                  () => InboxReconciler.link(
+                                      m.movement.id, m.transaction!.id),
+                                  'Vinculado. Nada foi lançado de novo.'),
+                              child: const Text('É o mesmo')),
+                          TextButton(
+                              onPressed: () => _act(
+                                  () => InboxReconciler.dismissPair(
+                                      m.movement.id, m.transaction!.id),
+                                  'Separados.'),
+                              child: const Text('São diferentes')),
+                          if (m.wrongAccount)
                             Text(
-                                'Rendimentos, transferências entre suas contas, IOF e regras. Só um aparelho lança sozinho, para nada entrar em dobro.',
-                                style: small),
-                            const SizedBox(height: 4),
-                            for (final m in deferred.take(6))
-                              Text(
-                                  '• ${hidden ? 'Movimentação' : m.movement.description} · ${money(m.movement.amountCents)}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: small),
-                            if (deferred.length > 6)
-                              Text('… e mais ${deferred.length - 6}',
-                                  style: small),
-                            const SizedBox(height: 6),
-                            TextButton(
-                                onPressed: () => reload(createHere: true),
-                                child:
-                                    const Text('Lançar agora neste aparelho')),
-                          ])),
-                ],
-                if (maybe.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  NexoSectionTitle('Na dúvida',
-                      subtitle: 'Parece um lançamento que você já fez',
-                      icon: Icons.help_outline,
-                      action: maybe.where((m) => !m.wrongAccount).length > 1
-                          ? 'É o mesmo em todas'
-                          : null, onAction: () async {
-                    final all = maybe.where((m) => !m.wrongAccount).toList();
-                    if (await _confirmMany(all.length, 'movimentações',
-                        verb: 'Vincular',
-                        body:
-                            'Cada movimentação do banco fica ligada ao lançamento parecido que já existe. Nada é lançado de novo.')) {
-                      await _act(() async {
-                        for (final m in all) {
-                          await InboxReconciler.link(
-                              m.movement.id, m.transaction!.id);
-                        }
-                      }, '${all.length} vinculadas. Nada foi lançado de novo.');
-                    }
-                  }),
-                  const SizedBox(height: 8),
-                  for (final m in maybe)
-                    Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: movementCard(m,
-                            hint: Text(
-                                'No Nexo: ${hidden ? 'lançamento' : m.transaction!.description} · ${hidden ? '••••' : formatAmount(m.transaction!.amount, 'BRL')} · ${DateFormat('dd/MM').format(m.transaction!.date)}',
-                                style: TextStyle(color: cs.primary)),
-                            extra: [
-                              FilledButton.tonal(
-                                  onPressed: () => _act(
-                                      () => InboxReconciler.link(
-                                          m.movement.id, m.transaction!.id),
-                                      'Vinculado. Nada foi lançado de novo.'),
-                                  child: const Text('É o mesmo')),
-                              TextButton(
-                                  onPressed: () => _act(
-                                      () => InboxReconciler.dismissPair(
-                                          m.movement.id, m.transaction!.id),
-                                      'Separados.'),
-                                  child: const Text('São diferentes')),
-                              if (m.wrongAccount)
-                                Text(
-                                    m.movement.medium == 'credit'
-                                        ? 'O banco viu no cartão; aqui está em uma conta.'
-                                        : 'O banco viu Pix ou débito; aqui está no cartão. Confira a fatura.',
-                                    style: TextStyle(
-                                        color: NexoTones.warning(context))),
-                            ])),
-                ],
-                if (invoices.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  const NexoSectionTitle('Fatura do cartão',
-                      subtitle: 'Pagamento visto no banco; não é gasto',
-                      icon: Icons.credit_score_outlined),
-                  const SizedBox(height: 8),
-                  for (final m in invoices)
-                    Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: movementCard(m,
-                            hint: Text(
-                                m.pair != null
-                                    ? 'O banco e o cartão mostram o mesmo pagamento.'
-                                    : m.movement.medium == 'credit'
-                                        ? 'O cartão recebeu o pagamento.'
-                                        : 'Saiu da conta para pagar o cartão.',
-                                style: small),
-                            extra: [
-                              FilledButton.tonal(
-                                  onPressed: () => _registerInvoice(m),
-                                  child: const Text(
-                                      'Registrar pagamento da fatura')),
-                              TextButton(
-                                  onPressed: () {
-                                    final both = [
-                                      m.movement.id,
-                                      if (waits(m.pair)) m.pair!.id
-                                    ];
-                                    _act(() => InboxReconciler.ignoreAll(both),
-                                        'Ignorado.',
-                                        undo: () => _undoIgnore(both));
-                                  },
-                                  child: const Text('Já está nos saldos')),
-                            ])),
-                ],
-                if (ownPairs.isNotEmpty || ownSingles.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  NexoSectionTitle('Entre suas contas',
-                      subtitle: 'Não é gasto nem receita',
-                      icon: Icons.swap_horiz,
-                      action: 'Ignorar todas', onAction: () async {
-                    final all = [
-                      for (final m in [...ownPairs, ...ownSingles]) ...[
-                        m.movement.id,
-                        if (waits(m.pair)) m.pair!.id
-                      ]
-                    ];
-                    if (await _confirmMany(all.length, 'movimentações')) {
-                      await _act(() => InboxReconciler.ignoreAll(all),
-                          '${all.length} ignoradas.',
-                          undo: () => _undoIgnore(all));
-                    }
-                  }),
-                  const SizedBox(height: 8),
-                  for (final m in ownPairs)
-                    Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: movementCard(m,
-                            hint: m.pair == null
-                                ? null
-                                : Text(
-                                    'Com: ${hidden ? 'entrada' : m.pair!.description}${m.pair!.bank == null ? '' : ' (${m.pair!.bank})'} · ${when(m.pair!.occurredAt)}'),
-                            extra: [
-                              FilledButton.tonal(
-                                  onPressed: () => _review(
-                                      _row(m,
-                                          pair: waits(m.pair) ? m.pair : null),
-                                      type: 'transfer'),
-                                  child: const Text('Registrar transferência')),
-                              TextButton(
-                                  onPressed: () {
-                                    final both = [
-                                      m.movement.id,
-                                      if (waits(m.pair)) m.pair!.id
-                                    ];
-                                    _act(() => InboxReconciler.ignoreAll(both),
-                                        'Ignoradas.',
-                                        undo: () => _undoIgnore(both));
-                                  },
-                                  child: const Text('Já está nos saldos')),
-                            ])),
-                  for (final m in ownSingles)
-                    Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: movementCard(m,
-                            hint: Text(
-                                m.movement.outgoing
-                                    ? 'Foi para uma conta sua que o Nexo não vê (corretora, outro banco).'
-                                    : 'Veio de uma conta sua que o Nexo não vê.',
-                                style: small),
-                            extra: [
-                              FilledButton.tonal(
-                                  onPressed: () =>
-                                      _review(_row(m), type: 'transfer'),
-                                  child: const Text('Registrar transferência')),
-                              TextButton(
-                                  onPressed: () => _act(
-                                      () => NotificationInbox.ignore(
-                                          m.movement.id),
-                                      'Ignorada.',
-                                      undo: () => _undoIgnore([m.movement.id])),
-                                  child: const Text('Já está nos saldos')),
-                            ])),
-                  TextButton.icon(
-                      onPressed: _ownerName,
-                      icon: const Icon(Icons.badge_outlined),
-                      label: const Text(
-                          'Informar seu nome para reconhecer melhor')),
-                ],
-                if (iofAlone.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  const NexoSectionTitle('IOF de compra internacional',
-                      subtitle: 'Cobrado no dia seguinte; faz parte da compra',
-                      icon: Icons.public),
-                  const SizedBox(height: 8),
-                  for (final m in iofAlone)
-                    Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: movementCard(m,
-                            hint: m.transaction == null
-                                ? null
-                                : Text(
-                                    'Compra no Nexo: ${hidden ? 'lançamento' : m.transaction!.description} · ${hidden ? '••••' : formatAmount(m.transaction!.amount, 'BRL')} · ${DateFormat('dd/MM').format(m.transaction!.date)}',
-                                    style: TextStyle(color: cs.primary)),
-                            extra: [
-                              if (m.transaction != null) ...[
-                                FilledButton.tonal(
-                                    onPressed: () => _act(
-                                        () => _writer().addIof(
-                                            m.movement, m.transaction!.id),
-                                        'IOF somado à compra.'),
-                                    child: const Text('Somar à compra')),
-                                TextButton(
-                                    onPressed: () => _act(
-                                        () => InboxReconciler.link(
-                                            m.movement.id, m.transaction!.id),
-                                        'Vinculado. O valor da compra não mudou.'),
-                                    child: const Text('Já está incluído')),
-                              ],
-                              TextButton(
-                                  onPressed: () => _review(_row(m),
-                                      categoryId: m.categoryId),
-                                  child: const Text('Lançar separado')),
-                            ])),
-                ],
-                if (bills.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  const NexoSectionTitle('Recorrentes',
-                      subtitle:
-                          'O banco cobrou o que estava previsto: pagar a recorrente, sem lançamento solto',
-                      icon: Icons.event_repeat),
-                  const SizedBox(height: 8),
-                  for (final m in bills)
-                    Builder(builder: (context) {
-                      final r = recurringOf[m.movement.id]!;
-                      final cents = (r.amount * 100).round();
-                      final due = DateFormat('dd/MM').format(r.nextDate);
-                      return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: movementCard(m,
-                              hint: Text(
-                                  'É ${r.name}, prevista para $due (${money(cents)})'
-                                  '${cents == m.movement.amountCents ? '.' : '. O banco cobrou ${money(m.movement.amountCents)}.'}',
-                                  style: small),
-                              extra: [
-                                FilledButton(
-                                    onPressed: () => _payRecurring(m, r),
-                                    child: const Text('Pagar a recorrente')),
-                                TextButton(
-                                    onPressed: () => _review(_row(m),
-                                        categoryId: r.categoryId),
-                                    child: const Text('Lançar separado')),
-                                TextButton(
-                                    onPressed: () => _act(
-                                        () => InboxReconciler.ignoreAll(
-                                            [m.movement.id]),
-                                        'Sugestão ignorada.',
-                                        undo: () =>
-                                            _undoIgnore([m.movement.id])),
-                                    child: const Text('Ignorar')),
-                              ]));
-                    }),
-                ],
-                if (receipts.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  const NexoSectionTitle('A receber',
-                      subtitle:
-                          'Alguém pagou de volta a parte de uma conta dividida: não é renda',
-                      icon: Icons.group_outlined),
-                  const SizedBox(height: 8),
-                  for (final m in receipts)
-                    Builder(builder: (context) {
-                      final l = receivableOf[m.movement.id]!;
-                      final who = app.lendedPeople
-                              .where((p) => p.id == l.personId)
-                              .firstOrNull
-                              ?.name ??
-                          'Alguém';
-                      return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: movementCard(m,
-                              hint: Text(
-                                  'É a parte de $who${l.notes.isEmpty ? '' : ' (${l.notes})'}, desde ${DateFormat('dd/MM').format(l.date)}.',
-                                  style: small),
-                              extra: [
-                                FilledButton(
-                                    onPressed: () => _receive(m, l),
-                                    child: const Text('Recebido')),
-                                TextButton(
-                                    onPressed: () => _review(_row(m)),
-                                    child: const Text('Lançar separado')),
-                              ]));
-                    }),
-                ],
-                if (fresh.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  if ([
-                    for (final m in fresh)
-                      if (m.resolution == Resolution.newEntry &&
-                          m.categoryId != null &&
-                          m.movement.nexoAccountId != null &&
-                          !iofOf.containsKey(m.movement.id))
-                        m
+                                m.movement.medium == 'credit'
+                                    ? 'O banco viu no cartão; aqui está em uma conta.'
+                                    : 'O banco viu Pix ou débito; aqui está no cartão. Confira a fatura.',
+                                style: TextStyle(
+                                    color: NexoTones.warning(context))),
+                        ])),
+            ],
+            if (invoices.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const NexoSectionTitle('Fatura do cartão',
+                  subtitle: 'Pagamento visto no banco; não é gasto',
+                  icon: Icons.credit_score_outlined),
+              const SizedBox(height: 8),
+              for (final m in invoices)
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: movementCard(m,
+                        hint: Text(
+                            m.pair != null
+                                ? 'O banco e o cartão mostram o mesmo pagamento.'
+                                : m.movement.medium == 'credit'
+                                    ? 'O cartão recebeu o pagamento.'
+                                    : 'Saiu da conta para pagar o cartão.',
+                            style: small),
+                        extra: [
+                          FilledButton.tonal(
+                              onPressed: () => _registerInvoice(m),
+                              child:
+                                  const Text('Registrar pagamento da fatura')),
+                          TextButton(
+                              onPressed: () {
+                                final both = [
+                                  m.movement.id,
+                                  if (waits(m.pair)) m.pair!.id
+                                ];
+                                _act(() => InboxReconciler.ignoreAll(both),
+                                    'Ignorado.',
+                                    undo: () => _undoIgnore(both));
+                              },
+                              child: const Text('Já está nos saldos')),
+                        ])),
+            ],
+            if (ownPairs.isNotEmpty || ownSingles.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              NexoSectionTitle('Entre suas contas',
+                  subtitle: 'Não é gasto nem receita',
+                  icon: Icons.swap_horiz,
+                  action: 'Ignorar todas', onAction: () async {
+                final all = [
+                  for (final m in [...ownPairs, ...ownSingles]) ...[
+                    m.movement.id,
+                    if (waits(m.pair)) m.pair!.id
                   ]
-                      case final ready when ready.length >= 2)
-                    Align(
-                        alignment: Alignment.centerLeft,
-                        child: FilledButton.tonalIcon(
-                            onPressed: () => _confirmAll(ready),
-                            icon: const Icon(Icons.done_all),
-                            label: Text(
-                                'Confirmar ${ready.length} com categoria sugerida'))),
-                  NexoSectionTitle('Novas',
-                      subtitle: 'Sem lançamento parecido no Nexo',
-                      icon: Icons.fiber_new_outlined,
-                      action: 'Ignorar todas', onAction: () async {
-                    final all = [
-                      for (final m in fresh) ...[
-                        m.movement.id,
-                        if (iofOf[m.movement.id] case final iof?)
-                          iof.movement.id
-                      ]
-                    ];
-                    if (await _confirmMany(all.length, 'sugestões')) {
-                      await _act(() => InboxReconciler.ignoreAll(all),
-                          '${all.length} ignoradas.',
-                          undo: () => _undoIgnore(all));
-                    }
-                  }),
-                  const SizedBox(height: 8),
-                  for (final m in fresh)
-                    Builder(builder: (context) {
-                      final iof = iofOf[m.movement.id];
-                      final transfer = m.resolution == Resolution.rule &&
-                          (m.fromAccountId != null || m.toAccountId != null);
-                      final isYield = m.resolution == Resolution.yieldIncome;
-                      final category = isYield ? yields?.id : m.categoryId;
-                      final hints = [
-                        if (isYield) 'Parece rendimento do banco.',
-                        if (iof != null)
-                          'Com o IOF de ${money(iof.movement.amountCents)}, cobrado depois: ${money(m.movement.amountCents + iof.movement.amountCents)}',
-                        if (transfer)
-                          'Regra: transferência ${m.movement.outgoing ? 'para ${account(m.toAccountId)}' : 'de ${account(m.fromAccountId)}'}'
-                        else if (category != null)
-                          '${m.resolution == Resolution.rule ? 'Regra' : 'Categoria sugerida'}: ${app.categoryById(category)?.name ?? '—'}',
-                      ];
-                      return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: movementCard(m,
-                              hint: hints.isEmpty
-                                  ? null
-                                  : Text(hints.join('\n'), style: small),
-                              extra: [
-                                FilledButton(
-                                    onPressed: () => _review(_row(m, iof: iof),
-                                        type: transfer
-                                            ? 'transfer'
-                                            : isYield
-                                                ? 'income'
-                                                : null,
-                                        categoryId: category),
-                                    child: const Text('Revisar')),
-                                TextButton(
-                                    onPressed: () {
-                                      final both = [
-                                        m.movement.id,
-                                        if (iof != null) iof.movement.id
-                                      ];
-                                      _act(
-                                          () => InboxReconciler.ignoreAll(both),
-                                          'Sugestão ignorada.',
-                                          undo: () => _undoIgnore(both));
-                                    },
-                                    child: const Text('Ignorar')),
-                              ]));
-                    }),
-                ],
-              ]),
+                ];
+                if (await _confirmMany(all.length, 'movimentações')) {
+                  await _act(() => InboxReconciler.ignoreAll(all),
+                      '${all.length} ignoradas.',
+                      undo: () => _undoIgnore(all));
+                }
+              }),
+              const SizedBox(height: 8),
+              for (final m in ownPairs)
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: movementCard(m,
+                        hint: m.pair == null
+                            ? null
+                            : Text(
+                                'Com: ${hidden ? 'entrada' : m.pair!.description}${m.pair!.bank == null ? '' : ' (${m.pair!.bank})'} · ${when(m.pair!.occurredAt)}'),
+                        extra: [
+                          FilledButton.tonal(
+                              onPressed: () => _review(
+                                  _row(m, pair: waits(m.pair) ? m.pair : null),
+                                  type: 'transfer'),
+                              child: const Text('Registrar transferência')),
+                          TextButton(
+                              onPressed: () {
+                                final both = [
+                                  m.movement.id,
+                                  if (waits(m.pair)) m.pair!.id
+                                ];
+                                _act(() => InboxReconciler.ignoreAll(both),
+                                    'Ignoradas.',
+                                    undo: () => _undoIgnore(both));
+                              },
+                              child: const Text('Já está nos saldos')),
+                        ])),
+              for (final m in ownSingles)
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: movementCard(m,
+                        hint: Text(
+                            m.movement.outgoing
+                                ? 'Foi para uma conta sua que o Nexo não vê (corretora, outro banco).'
+                                : 'Veio de uma conta sua que o Nexo não vê.',
+                            style: small),
+                        extra: [
+                          FilledButton.tonal(
+                              onPressed: () =>
+                                  _review(_row(m), type: 'transfer'),
+                              child: const Text('Registrar transferência')),
+                          TextButton(
+                              onPressed: () => _act(
+                                  () => NotificationInbox.ignore(m.movement.id),
+                                  'Ignorada.',
+                                  undo: () => _undoIgnore([m.movement.id])),
+                              child: const Text('Já está nos saldos')),
+                        ])),
+              TextButton.icon(
+                  onPressed: _ownerName,
+                  icon: const Icon(Icons.badge_outlined),
+                  label:
+                      const Text('Informar seu nome para reconhecer melhor')),
+            ],
+            if (iofAlone.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const NexoSectionTitle('IOF de compra internacional',
+                  subtitle: 'Cobrado no dia seguinte; faz parte da compra',
+                  icon: Icons.public),
+              const SizedBox(height: 8),
+              for (final m in iofAlone)
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: movementCard(m,
+                        hint: m.transaction == null
+                            ? null
+                            : Text(
+                                'Compra no Nexo: ${hidden ? 'lançamento' : m.transaction!.description} · ${hidden ? '••••' : formatAmount(m.transaction!.amount, 'BRL')} · ${DateFormat('dd/MM').format(m.transaction!.date)}',
+                                style: TextStyle(color: cs.primary)),
+                        extra: [
+                          if (m.transaction != null) ...[
+                            FilledButton.tonal(
+                                onPressed: () => _act(
+                                    () => _writer()
+                                        .addIof(m.movement, m.transaction!.id),
+                                    'IOF somado à compra.'),
+                                child: const Text('Somar à compra')),
+                            TextButton(
+                                onPressed: () => _act(
+                                    () => InboxReconciler.link(
+                                        m.movement.id, m.transaction!.id),
+                                    'Vinculado. O valor da compra não mudou.'),
+                                child: const Text('Já está incluído')),
+                          ],
+                          TextButton(
+                              onPressed: () =>
+                                  _review(_row(m), categoryId: m.categoryId),
+                              child: const Text('Lançar separado')),
+                        ])),
+            ],
+            if (bills.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const NexoSectionTitle('Recorrentes',
+                  subtitle:
+                      'O banco cobrou o que estava previsto: pagar a recorrente, sem lançamento solto',
+                  icon: Icons.event_repeat),
+              const SizedBox(height: 8),
+              for (final m in bills)
+                Builder(builder: (context) {
+                  final r = recurringOf[m.movement.id]!;
+                  final cents = (r.amount * 100).round();
+                  final due = DateFormat('dd/MM').format(r.nextDate);
+                  return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: movementCard(m,
+                          hint: Text(
+                              'É ${r.name}, prevista para $due (${money(cents)})'
+                              '${cents == m.movement.amountCents ? '.' : '. O banco cobrou ${money(m.movement.amountCents)}.'}',
+                              style: small),
+                          extra: [
+                            FilledButton(
+                                onPressed: () => _payRecurring(m, r),
+                                child: const Text('Pagar a recorrente')),
+                            TextButton(
+                                onPressed: () =>
+                                    _review(_row(m), categoryId: r.categoryId),
+                                child: const Text('Lançar separado')),
+                            TextButton(
+                                onPressed: () => _act(
+                                    () => InboxReconciler.ignoreAll(
+                                        [m.movement.id]),
+                                    'Sugestão ignorada.',
+                                    undo: () => _undoIgnore([m.movement.id])),
+                                child: const Text('Ignorar')),
+                          ]));
+                }),
+            ],
+            if (receipts.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const NexoSectionTitle('A receber',
+                  subtitle:
+                      'Alguém pagou de volta a parte de uma conta dividida: não é renda',
+                  icon: Icons.group_outlined),
+              const SizedBox(height: 8),
+              for (final m in receipts)
+                Builder(builder: (context) {
+                  final l = receivableOf[m.movement.id]!;
+                  final who = app.lendedPeople
+                          .where((p) => p.id == l.personId)
+                          .firstOrNull
+                          ?.name ??
+                      'Alguém';
+                  return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: movementCard(m,
+                          hint: Text(
+                              'É a parte de $who${l.notes.isEmpty ? '' : ' (${l.notes})'}, desde ${DateFormat('dd/MM').format(l.date)}.',
+                              style: small),
+                          extra: [
+                            FilledButton(
+                                onPressed: () => _receive(m, l),
+                                child: const Text('Recebido')),
+                            TextButton(
+                                onPressed: () => _review(_row(m)),
+                                child: const Text('Lançar separado')),
+                          ]));
+                }),
+            ],
+            if (fresh.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              if ([
+                for (final m in fresh)
+                  if (m.resolution == Resolution.newEntry &&
+                      m.categoryId != null &&
+                      m.movement.nexoAccountId != null &&
+                      !iofOf.containsKey(m.movement.id))
+                    m
+              ]
+                  case final ready when ready.length >= 2)
+                Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonalIcon(
+                        onPressed: () => _confirmAll(ready),
+                        icon: const Icon(Icons.done_all),
+                        label: Text(
+                            'Confirmar ${ready.length} com categoria sugerida'))),
+              NexoSectionTitle('Novas',
+                  subtitle: 'Sem lançamento parecido no Nexo',
+                  icon: Icons.fiber_new_outlined,
+                  action: 'Ignorar todas', onAction: () async {
+                final all = [
+                  for (final m in fresh) ...[
+                    m.movement.id,
+                    if (iofOf[m.movement.id] case final iof?) iof.movement.id
+                  ]
+                ];
+                if (await _confirmMany(all.length, 'sugestões')) {
+                  await _act(() => InboxReconciler.ignoreAll(all),
+                      '${all.length} ignoradas.',
+                      undo: () => _undoIgnore(all));
+                }
+              }),
+              const SizedBox(height: 8),
+              for (final m in fresh)
+                Builder(builder: (context) {
+                  final iof = iofOf[m.movement.id];
+                  final transfer = m.resolution == Resolution.rule &&
+                      (m.fromAccountId != null || m.toAccountId != null);
+                  final isYield = m.resolution == Resolution.yieldIncome;
+                  final category = isYield ? yields?.id : m.categoryId;
+                  final hints = [
+                    if (isYield) 'Parece rendimento do banco.',
+                    if (iof != null)
+                      'Com o IOF de ${money(iof.movement.amountCents)}, cobrado depois: ${money(m.movement.amountCents + iof.movement.amountCents)}',
+                    if (transfer)
+                      'Regra: transferência ${m.movement.outgoing ? 'para ${account(m.toAccountId)}' : 'de ${account(m.fromAccountId)}'}'
+                    else if (category != null)
+                      '${m.resolution == Resolution.rule ? 'Regra' : 'Categoria sugerida'}: ${app.categoryById(category)?.name ?? '—'}',
+                  ];
+                  return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: movementCard(m,
+                          hint: hints.isEmpty
+                              ? null
+                              : Text(hints.join('\n'), style: small),
+                          extra: [
+                            FilledButton(
+                                onPressed: () => _review(_row(m, iof: iof),
+                                    type: transfer
+                                        ? 'transfer'
+                                        : isYield
+                                            ? 'income'
+                                            : null,
+                                    categoryId: category),
+                                child: const Text('Revisar')),
+                            TextButton(
+                                onPressed: () {
+                                  final both = [
+                                    m.movement.id,
+                                    if (iof != null) iof.movement.id
+                                  ];
+                                  _act(() => InboxReconciler.ignoreAll(both),
+                                      'Sugestão ignorada.',
+                                      undo: () => _undoIgnore(both));
+                                },
+                                child: const Text('Ignorar')),
+                          ]));
+                }),
+            ],
+          ]),
         ));
   }
 }

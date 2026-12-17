@@ -6,9 +6,9 @@ import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
+import '../theme/nexo_tokens.dart';
 import '../widgets/shared_widgets.dart';
 import '../utils/haptics.dart';
-import '../widgets/nexo_ui.dart';
 
 class TransferScreen extends StatefulWidget {
   const TransferScreen({super.key});
@@ -135,7 +135,7 @@ class _TransferScreenState extends State<TransferScreen> {
       body: SafeArea(
           bottom: true,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: pagePadding(context),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               // ── FROM row ──────────────────────────────────────────────────
@@ -163,92 +163,14 @@ class _TransferScreenState extends State<TransferScreen> {
                 Icon(Icons.arrow_downward_rounded, size: 16, color: cs.primary),
               ]),
               const SizedBox(height: 8),
-              SizedBox(
-                height: 76,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: transferable.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) {
-                    final acc = transferable[i];
-                    final isSame = acc.id == _fromId;
-                    final sel = _toId == acc.id;
-                    final color = Color(acc.colorValue);
-                    return GestureDetector(
-                      onTap: isSame
-                          ? null
-                          : () => setState(() {
-                                _toId = acc.id;
-                                _receivedCtrl.clear();
-                              }),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 100),
-                        width: 125,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isSame
-                              ? cs.surfaceContainerHigh
-                              : sel
-                                  ? color
-                                  : color.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                              color: isSame
-                                  ? Colors.transparent
-                                  : sel
-                                      ? color
-                                      : color.withValues(alpha: 0.35),
-                              width: sel ? 2 : 1),
-                        ),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              AccountTypeIcon(
-                                  type: acc.type,
-                                  size: 14,
-                                  color: isSame
-                                      ? cs.onSurface.withValues(alpha: 0.3)
-                                      : sel
-                                          ? Theme.of(context)
-                                              .colorScheme
-                                              .onPrimary
-                                          : color),
-                              const SizedBox(height: 3),
-                              Text(acc.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                      color: isSame
-                                          ? cs.onSurface.withValues(alpha: 0.3)
-                                          : sel
-                                              ? Theme.of(context)
-                                                  .colorScheme
-                                                  .onPrimary
-                                              : color)),
-                              Text(balance(acc),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontFeatures: NexoTones.figures,
-                                      fontSize: 12,
-                                      color: isSame
-                                          ? cs.onSurface.withValues(alpha: 0.2)
-                                          : sel
-                                              ? Theme.of(context)
-                                                  .colorScheme
-                                                  .onPrimary
-                                                  .withValues(alpha: 0.8)
-                                              : cs.onSurface
-                                                  .withValues(alpha: 0.5))),
-                            ]),
-                      ),
-                    );
-                  },
-                ),
+              AccountCardPicker(
+                accounts: transferable,
+                selectedId: _toId,
+                disabledId: _fromId,
+                onSelected: (id) => setState(() {
+                  _toId = id;
+                  _receivedCtrl.clear();
+                }),
               ),
               const SizedBox(height: 16),
 
@@ -344,6 +266,10 @@ class _TransferScreenState extends State<TransferScreen> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                 onChanged: (_) => setState(() {}),
               ),
+              AmountKeys(
+                  controller: _amtCtrl,
+                  currency: fromCurrency,
+                  onChanged: () => setState(() {})),
               const SizedBox(height: 12),
 
               TextField(
@@ -359,7 +285,7 @@ class _TransferScreenState extends State<TransferScreen> {
                   _submit();
                 },
                 icon: const Icon(Icons.swap_horiz_rounded),
-                label: Text(l10n.transfer_transfer),
+                label: const Text('Transferir'),
                 style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),
                     shape: RoundedRectangleBorder(

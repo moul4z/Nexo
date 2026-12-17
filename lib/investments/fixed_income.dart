@@ -15,25 +15,33 @@ class FixedYield {
       required this.rate,
       this.maturity,
       this.taxFree = false,
+      this.taxPercent,
       this.dailyLiquidity = true});
 
-  /// 'cdi' or 'selic' ([rate] is a percent of it) or 'pre' ([rate] a year).
+  /// 'cdi' or 'selic' ([rate] is a percent of it), 'pre' ([rate] a year) or
+  /// 'ipca' ([rate] a year above the inflation).
   final String index;
   final double rate;
   final DateTime? maturity;
 
   /// LCI, LCA, CRI, CRA: no income tax for a person.
   final bool taxFree;
+
+  /// A single income tax rate in place of the table by age, as the 5% voted
+  /// in 12/2026 for LCI, LCA, CRI and CRA issued from 2027 on.
+  final double? taxPercent;
   final bool dailyLiquidity;
 
   static const indexes = {
     'cdi': '% do CDI',
     'selic': '% da Selic',
     'pre': 'Prefixado (% ao ano)',
+    'ipca': 'IPCA + (% ao ano)',
   };
 
   String get label => switch (index) {
         'pre' => '${_number(rate)}% ao ano',
+        'ipca' => 'IPCA + ${_number(rate)}%',
         'selic' => '${_number(rate)}% da Selic',
         _ => '${_number(rate)}% do CDI',
       };
@@ -45,7 +53,8 @@ class FixedYield {
     if (!indexes.containsKey(index) ||
         !rate.isFinite ||
         rate <= 0 ||
-        rate > (index == 'pre' ? 100 : 500)) {
+        rate > (index == 'pre' || index == 'ipca' ? 100 : 500) ||
+        (taxPercent != null && !(taxPercent! >= 0 && taxPercent! <= 100))) {
       throw const FormatException('Rendimento inválido.');
     }
   }
@@ -57,6 +66,7 @@ class FixedYield {
         'rate': rate,
         if (maturity != null) 'maturity': _day(maturity!),
         if (taxFree) 'tax_free': true,
+        if (taxPercent != null && !taxFree) 'tax_percent': taxPercent,
         if (!dailyLiquidity) 'daily_liquidity': false,
       };
   String encode() => jsonEncode(toJson());
@@ -72,6 +82,7 @@ class FixedYield {
               ? null
               : DateTime.parse(m['maturity'] as String),
           taxFree: m['tax_free'] == true,
+          taxPercent: (m['tax_percent'] as num?)?.toDouble(),
           dailyLiquidity: m['daily_liquidity'] != false);
       y.validate();
       return y;
@@ -83,6 +94,30 @@ class FixedYield {
   /// Series of the Banco Central with the daily rate: 11 is the Selic, 12 the
   /// CDI (also the calendar of business days for a fixed rate).
   int get series => index == 'selic' ? 11 : 12;
+}
+
+/// The inflation as a rate per business day: each month of the IPCA spread
+/// over 21 business days (252 a year), on the calendar of [days]. A month
+/// not published yet repeats the last one known, so the value is an estimate
+/// that settles when the IPCA comes out. `ipcaDaily` in fixed_income.ts is
+/// the same rule.
+CdiSeries? ipcaSeries(CdiSeries days, CdiSeries monthly) {
+  if (monthly.rates.isEmpty) return null;
+  final known = {
+    for (final e in monthly.rates.entries)
+      DateTime(e.key.year, e.key.month): e.value
+  };
+  final months = known.keys.toList()..sort();
+  double of(DateTime d) {
+    final m = DateTime(d.year, d.month);
+    final v = known[m] ??
+        known[months.lastWhere((x) => x.isBefore(m),
+            orElse: () => months.first)]!;
+    return (math.pow(1 + v / 100, 1 / 21) - 1) * 100;
+  }
+
+  return CdiSeries({for (final d in days.rates.keys) d: of(d)},
+      from: days.from);
 }
 
 /// An estimate on a day, in cents: what it is worth, the taxes of taking it
@@ -163,9 +198,12 @@ FixedIncomeValue? fixedIncomeValue(FixedYield y,
   final stop = y.maturity != null && y.maturity!.isBefore(today)
       ? day(y.maturity!)
       : today;
-  double daily(double published) => y.index == 'pre'
-      ? _perBusinessDay(y.rate)
-      : published / 100 * y.rate / 100;
+  final fixed = _perBusinessDay(y.rate);
+  double daily(double published) => switch (y.index) {
+        'pre' => fixed,
+        'ipca' => (1 + published / 100) * (1 + fixed) - 1,
+        _ => published / 100 * y.rate / 100,
+      };
   var gross = 0.0, tax = 0.0, iofTotal = 0.0;
   for (final lot in lots) {
     if (lot.date.isBefore(first)) return null;
@@ -181,7 +219,10 @@ FixedIncomeValue? fixedIncomeValue(FixedYield y,
     final iof = gain * iofRate(days);
     gross += value;
     iofTotal += iof;
-    if (!y.taxFree) tax += (gain - iof) * incomeTaxRate(days);
+    if (!y.taxFree) {
+      tax += (gain - iof) *
+          (y.taxPercent == null ? incomeTaxRate(days) : y.taxPercent! / 100);
+    }
   }
   final matured = y.maturity != null && !y.maturity!.isAfter(today);
   return FixedIncomeValue(
@@ -248,9 +289,16 @@ class FixedIncomeRefresh {
     final since = p.operations
         .map((o) => o.date.toLocal())
         .reduce((a, b) => a.isBefore(b) ? a : b);
-    final series =
-        await CdiSource.instance().load(since, now: at, code: y.series);
+    final source = CdiSource.instance();
+    var series = await source.load(since, now: at, code: y.series);
     if (series == null) return null;
+    if (y.index == 'ipca') {
+      // Two months back: the IPCA of a month comes out in the next one.
+      final monthly = await source
+          .load(DateTime(since.year, since.month - 2, 1), now: at, code: 433);
+      series = monthly == null ? null : ipcaSeries(series, monthly);
+      if (series == null) return null;
+    }
     final until = DateTime(at.year, at.month, at.day);
     return fixedIncomeValue(
         y,

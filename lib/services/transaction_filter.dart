@@ -4,6 +4,10 @@ import 'transaction_metadata_service.dart';
 
 class TransactionFilter {
   String? accountId, categoryId, status, source, expenseClass;
+
+  /// 'seen' or 'unseen': whether a bank movement is tied to the entry. The
+  /// screen knows which ones are.
+  String? bank;
   DateTime? from, to;
   double? minimum, maximum;
   bool installmentsOnly = false;
@@ -13,6 +17,7 @@ class TransactionFilter {
     ..status = status
     ..source = source
     ..expenseClass = expenseClass
+    ..bank = bank
     ..from = from
     ..to = to
     ..minimum = minimum
@@ -27,6 +32,7 @@ class TransactionFilter {
         status,
         source,
         expenseClass,
+        bank,
         from,
         minimum,
         maximum,

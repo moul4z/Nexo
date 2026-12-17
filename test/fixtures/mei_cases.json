@@ -1,0 +1,33 @@
+{
+ "comment": "Teto anual do MEI em centavos (LC 238/2026). Lido pelo app e pelo servidor.",
+ "cases": [
+  {
+   "year": 2026,
+   "expected": 8100000
+  },
+  {
+   "year": 2026,
+   "opened": "2026-09-10",
+   "expected": 2700000
+  },
+  {
+   "year": 2027,
+   "opened": "2026-09-10",
+   "expected": 11000000
+  },
+  {
+   "year": 2027,
+   "opened": "2027-03-02",
+   "expected": 9166670
+  },
+  {
+   "year": 2028,
+   "expected": 14000000
+  },
+  {
+   "year": 2028,
+   "opened": "2028-12-31",
+   "expected": 1166667
+  }
+ ]
+}

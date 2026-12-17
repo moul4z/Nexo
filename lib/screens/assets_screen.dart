@@ -38,7 +38,7 @@ class AssetsScreen extends StatelessWidget {
       body: Column(children: [
         // ── Summary card ────────────────────────────────────────────────
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          padding: pagePadding(context, bottom: 4),
           child: NexoCard(
             child: Row(children: [
               Expanded(
@@ -65,7 +65,7 @@ class AssetsScreen extends StatelessWidget {
                   onAction: () => _openSheet(context),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 140),
+                  padding: pagePadding(context, bottom: 140),
                   itemCount: app.assets.length,
                   itemBuilder: (_, i) => _AssetCard(
                     asset: app.assets[i],
@@ -117,7 +117,7 @@ class _AssetCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
         child: Row(children: [
           // Icon container
           Container(
@@ -138,45 +138,28 @@ class _AssetCard extends StatelessWidget {
             children: [
               Text(asset.name,
                   style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+              Text(formatShown(asset.value, asset.currency, hidden),
+                  style: const TextStyle(
+                      fontFeatures: NexoTones.figures,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600)),
+              if (convertedValue != null && !hidden)
+                Text('≈ ${formatAmount(convertedValue!, mainCurrency)}',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
               if (asset.notes.isNotEmpty)
                 Text(asset.notes,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: cs.onSurface.withValues(alpha: 0.5))),
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
             ],
           )),
-          // Value + converted
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(
-              formatShown(asset.value, asset.currency, hidden),
-              style: TextStyle(
-                  fontFeatures: NexoTones.figures,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: assetColor),
-            ),
-            if (convertedValue != null && !hidden)
-              Text(
-                '≈ ${formatAmount(convertedValue!, mainCurrency)}',
-                style: TextStyle(
-                    fontSize: 12, color: cs.onSurface.withValues(alpha: 0.5)),
-              ),
-          ]),
           // Actions
-          Column(children: [
-            IconButton(
-              tooltip: 'Editar',
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              onPressed: () =>
-                  AssetsScreen._openSheet(context, existing: asset),
-            ),
-            IconButton(
-              tooltip: 'Excluir',
-              icon:
-                  Icon(Icons.delete_outline_rounded, size: 18, color: cs.error),
-              onPressed: () async {
+          PopupMenuButton<String>(
+              tooltip: 'Ações do bem',
+              onSelected: (v) async {
+                if (v == 'edit') {
+                  return AssetsScreen._openSheet(context, existing: asset);
+                }
                 if (!await showDeleteConfirm(context, asset.name) ||
                     !context.mounted) {
                   return;
@@ -189,8 +172,10 @@ class _AssetCard extends StatelessWidget {
                       onUndo: undo);
                 }
               },
-            ),
-          ]),
+              itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Editar')),
+                    PopupMenuItem(value: 'delete', child: Text('Excluir')),
+                  ]),
         ]),
       ),
     );
@@ -210,7 +195,7 @@ class _AssetSheetState extends State<_AssetSheet> {
   final _nameCtrl = TextEditingController();
   final _valueCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
-  String _currency = 'EGP';
+  String _currency = 'BRL';
   bool _submitted = false;
   bool _saving = false;
 

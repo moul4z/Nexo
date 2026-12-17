@@ -1,4 +1,7 @@
 import 'simulate_screen.dart';
+import 'compare_purchase_screen.dart';
+import 'leftover_screen.dart';
+import 'mei_screen.dart';
 import 'package:flutter/material.dart';
 import '../widgets/nexo_ui.dart';
 import 'package:provider/provider.dart';
@@ -80,6 +83,21 @@ class MoreScreen extends StatelessWidget {
           label: 'Simular',
           sub: 'E se eu comprar, vender ou pagar só parte da fatura?',
           screen: SimulateScreen()),
+      const _Item(
+          icon: Icons.balance_outlined,
+          label: 'Comparar compra',
+          sub: 'À vista, parcelado, financiado ou consórcio: o que cabe',
+          screen: ComparePurchaseScreen()),
+      const _Item(
+          icon: Icons.pie_chart_outline_rounded,
+          label: 'Dividir a sobra',
+          sub: 'Quanto vai para cada objetivo e quando ele fecha',
+          screen: LeftoverScreen()),
+      const _Item(
+          icon: Icons.storefront_outlined,
+          label: 'Teto do MEI',
+          sub: 'Faturamento do ano contra o limite',
+          screen: MeiScreen()),
       const _Item(
         icon: Icons.upload_file_rounded,
         label: 'Importar extrato',
@@ -166,16 +184,18 @@ class MoreScreen extends StatelessWidget {
       body: Builder(builder: (context) {
         const groups = <String, List<String>>{
           'Planejar e acompanhar': [
-            'Agenda financeira',
-            'Simular',
             'Contas e cartões',
             'Recorrentes e assinaturas',
+            'Para revisar',
+            'Conferir com o banco',
+            'Agenda financeira',
             'Análises',
+            'Dividir a sobra',
+            'Simular',
+            'Comparar compra',
             'Mês em revisão',
           ],
           'Organizar e proteger': [
-            'Para revisar',
-            'Conferir com o banco',
             'Importar extrato',
             'Exportar relatório',
             'Categorias',
@@ -189,6 +209,7 @@ class MoreScreen extends StatelessWidget {
             'Dinheiro emprestado',
             'Bens e patrimônio',
             'Lista de desejos',
+            'Teto do MEI',
           ],
         };
         final wide = MediaQuery.sizeOf(context).width >= 1100;

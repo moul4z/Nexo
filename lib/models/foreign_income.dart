@@ -13,7 +13,9 @@ class ForeignIncome {
       this.fee = 0,
       this.feePerUnit = false,
       this.thenFee,
-      this.thenAt});
+      this.thenAt,
+      this.keep = 0,
+      this.via = ''});
 
   static const currencies = ['USD', 'EUR', 'GBP'];
   final String currency;
@@ -34,12 +36,19 @@ class ForeignIncome {
   final double? thenFee;
   final int? thenAt;
 
+  /// The part that stays in [currency] (an account in dollars), out of what
+  /// arrives in the main currency.
+  final double keep;
+
+  /// How it is received (ACH, wire), only to remember.
+  final String via;
+
   double feeAt(int done) =>
       thenFee != null && thenAt != null && done >= thenAt! ? thenFee! : fee;
 
   /// What arrives at the receipt number [done].
   double netAt(int done) {
-    final f = feeAt(done);
+    final f = feeAt(done), amount = this.amount - keep;
     final cents =
         feePerUnit ? amount * (rate - f) * 100 : amount * rate * (100 - f);
     return cents <= 0 ? 0 : cents.round() / 100;
@@ -52,6 +61,9 @@ class ForeignIncome {
       rate.isFinite &&
       rate > 0 &&
       fee >= 0 &&
+      keep.isFinite &&
+      keep >= 0 &&
+      keep < amount &&
       (thenFee == null) == (thenAt == null) &&
       (thenFee ?? 0) >= 0 &&
       netAt(0) > 0 &&
@@ -65,6 +77,8 @@ class ForeignIncome {
         'fee_kind': feePerUnit ? 'per_unit' : 'percent',
         if (thenFee != null) 'then_fee': thenFee,
         if (thenAt != null) 'then_at': thenAt,
+        if (keep > 0) 'keep': keep,
+        if (via.isNotEmpty) 'via': via,
       };
   String encode() => jsonEncode(toJson());
 
@@ -75,7 +89,9 @@ class ForeignIncome {
       fee: (m['fee'] as num?)?.toDouble() ?? 0,
       feePerUnit: m['fee_kind'] == 'per_unit',
       thenFee: (m['then_fee'] as num?)?.toDouble(),
-      thenAt: (m['then_at'] as num?)?.toInt());
+      thenAt: (m['then_at'] as num?)?.toInt(),
+      keep: (m['keep'] as num?)?.toDouble() ?? 0,
+      via: m['via'] as String? ?? '');
 
   static ForeignIncome? decode(Object? raw) {
     if (raw is! String || raw.isEmpty) return null;

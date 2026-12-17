@@ -369,6 +369,8 @@ void main() {
     expect(app.transactions, hasLength(24));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
+    // The queries started by the screens give up on their own.
+    await tester.pump(const Duration(seconds: 11));
     debugDefaultTargetPlatformOverride = null;
   });
   testWidgets('Privacy hides charts and financial amounts', (tester) async {

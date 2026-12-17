@@ -11,7 +11,9 @@ Future<void> showBudgetRuleDialog(
     BuildContext context, AppProvider app, String categoryId) {
   final current = BudgetRule.fromJson(app.settings.budgetRules[categoryId]);
   final base = TextEditingController(
-      text: current == null ? '' : current.base.toStringAsFixed(2));
+      text: current == null
+          ? ''
+          : current.base.toStringAsFixed(2).replaceAll('.', ','));
   final percent = TextEditingController(
       text: current == null ? '50' : current.percent.toStringAsFixed(0));
   final incomes = app.categories.where((c) => c.type == 'income').toList();
@@ -73,7 +75,7 @@ Future<void> showBudgetRuleDialog(
                     FilledButton(
                         onPressed: () {
                           final b = parseMoney(base.text);
-                          final p = double.tryParse(percent.text);
+                          final p = parseMoney(percent.text);
                           if (b == null ||
                               b < 0 ||
                               p == null ||
@@ -107,7 +109,9 @@ Future<void> showEmergencyPlanDialog(
   final mine = plan?.goalId == goal.id ? plan : null;
   final months = TextEditingController(text: '${mine?.months ?? 6}');
   final food = TextEditingController(
-      text: mine == null ? '' : mine.foodMinimum.toStringAsFixed(2));
+      text: mine == null
+          ? ''
+          : mine.foodMinimum.toStringAsFixed(2).replaceAll('.', ','));
   final fixed = monthlyFixedCosts(app.recurring, DateTime.now());
   String? error;
   return showDialog<void>(

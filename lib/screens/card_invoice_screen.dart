@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import '../widgets/nexo_brand.dart';
 import '../widgets/nexo_ui.dart';
+import '../widgets/shared_widgets.dart' show CategoryDot;
 import '../services/balance_check.dart';
 import '../services/bank_snapshots.dart';
 import '../services/official_invoice.dart';
+import 'add_transaction_screen.dart';
 import 'balance_check_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -16,6 +19,7 @@ import '../services/transaction_metadata_service.dart';
 import '../theme/app_theme.dart';
 import '../services/billing_cycle.dart';
 import '../utils/finance_input.dart';
+import '../utils/snackbar.dart';
 
 class CardInvoiceScreen extends StatefulWidget {
   final String cardId;
@@ -227,6 +231,57 @@ class _CardInvoiceScreenState extends State<CardInvoiceScreen> {
     });
   }
 
+  Future<void> _open(AppTransaction tx) => Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+          builder: (_) =>
+              AddTransactionScreen(existing: tx, initialType: tx.type)));
+
+  /// The bank closes the invoice by the day it posts the purchase, which can
+  /// be one or two days after it was made. Moving it changes only the date.
+  Future<void> _moveInvoice(
+      Account card, BillingCycle cycle, AppTransaction tx) async {
+    if (card.statementDay == null) {
+      _snack('Configure o dia de fechamento do cartão primeiro.');
+      return;
+    }
+    final to = await showModalBottomSheet<DateTime>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ListTile(
+                  title: Text(
+                      tx.description.trim().isEmpty ? 'Compra' : tx.description,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text(
+                      'O banco fecha a fatura pela data em que registra a compra. Mudar de fatura troca só a data do lançamento.')),
+              for (final (label, day, icon) in [
+                ('Passar para a próxima fatura', cycle.until, Icons.redo),
+                (
+                  'Voltar para a fatura anterior',
+                  cycle.start.subtract(const Duration(days: 1)),
+                  Icons.undo
+                ),
+              ])
+                ListTile(
+                    leading: Icon(icon),
+                    title: Text(label),
+                    subtitle:
+                        Text('Data vira ${DateFormat('dd/MM').format(day)}'),
+                    onTap: () => Navigator.pop(ctx, day)),
+            ])));
+    if (to == null || !mounted) return;
+    final app = context.read<AppProvider>();
+    try {
+      await app.updateTransaction(
+          tx.copyWith(date: DateTime(to.year, to.month, to.day, 12)), tx);
+      _snack('Compra passada para a outra fatura.');
+    } catch (e) {
+      _snack(failureReason(e) ?? 'Não foi possível mudar a data.');
+    }
+  }
+
   void _snack(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -330,28 +385,27 @@ class _CardInvoiceScreenState extends State<CardInvoiceScreen> {
             ],
           ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: pagePadding(context),
             children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Color(card.colorValue).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(24),
-                ),
+              NexoInkPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                         '${_monthOffset == 0 && widget.initialCycleEnd == null ? 'Fatura atual' : 'Fatura do período'} · a pagar'),
                     const SizedBox(height: 4),
-                    Text(
-                      app.settings.hideBalance
-                          ? '••••'
-                          : formatAmount(remaining, card.currency),
-                      style:
-                          Theme.of(context).textTheme.headlineLarge?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        app.settings.hideBalance
+                            ? '••••'
+                            : formatAmount(remaining, card.currency),
+                        style: const TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: NexoTones.figures),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     Text(
@@ -422,6 +476,10 @@ class _CardInvoiceScreenState extends State<CardInvoiceScreen> {
                     .titleMedium
                     ?.copyWith(fontWeight: FontWeight.w600),
               ),
+              if (purchases.isNotEmpty)
+                Text(
+                    'Toque para abrir. Segure para passar a compra para outra fatura.',
+                    style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 8),
               if (purchases.isEmpty)
                 const Padding(
@@ -435,31 +493,40 @@ class _CardInvoiceScreenState extends State<CardInvoiceScreen> {
                   return Card(
                     elevation: 0,
                     child: ListTile(
-                      leading: const CircleAvatar(
-                        child: Icon(Icons.shopping_bag_outlined),
-                      ),
-                      title: Text(
-                        app.settings.hideBalance
-                            ? 'Movimentação no cartão'
-                            : tx.description.trim().isEmpty
-                                ? (category?.name ?? 'Compra')
-                                : tx.description,
-                      ),
+                      leading: CategoryDot(category: category, size: 40),
+                      title: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          children: [
+                            Text(app.settings.hideBalance
+                                ? 'Movimentação no cartão'
+                                : tx.description.trim().isEmpty
+                                    ? (category?.name ?? 'Compra')
+                                    : tx.description),
+                            Text(
+                              app.settings.hideBalance
+                                  ? '••••'
+                                  : '${tx.type == 'income' ? '− ' : ''}${formatAmount(tx.amount, card.currency)}',
+                              style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: NexoTones.figures),
+                            ),
+                          ]),
                       subtitle: Text([
-                        DateFormat('dd/MM/yyyy').format(tx.date),
+                        DateFormat('dd/MM').format(tx.date),
+                        if (category != null) category.name,
                         if ((txMeta?.subcategory ?? '').isNotEmpty)
                           txMeta!.subcategory,
                         if ((txMeta?.installmentLabel ?? '').isNotEmpty)
                           'Parcela ${txMeta!.installmentLabel}',
                         if (txMeta?.source == 'opening_balance')
                           'Ajuste de saldo, não é compra',
-                      ].join(' • ')),
-                      trailing: Text(
-                        app.settings.hideBalance
-                            ? '••••'
-                            : '${tx.type == 'income' ? '− ' : ''}${formatAmount(tx.amount, card.currency)}',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
+                      ].join(' · ')),
+                      onTap: () => _open(tx),
+                      onLongPress: txMeta?.source == 'opening_balance'
+                          ? null
+                          : () => _moveInvoice(card, cycle, tx),
                     ),
                   );
                 }),

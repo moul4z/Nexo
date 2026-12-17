@@ -125,8 +125,7 @@ class SettingsScreen extends StatelessWidget {
                               fontWeight: FontWeight.w600, fontSize: 14)),
                       subtitle: Text(l10n.settings_dynamicColorSubtitle,
                           style: TextStyle(
-                              fontSize: 12,
-                              color: cs.onSurface.withValues(alpha: 0.55))),
+                              fontSize: 12, color: cs.onSurfaceVariant)),
                       value: s.dynamicColorEnabled,
                       onChanged: (v) {
                         AppHaptics.tap(context, HapticStrength.selection);
@@ -146,8 +145,7 @@ class SettingsScreen extends StatelessWidget {
                                 fontWeight: FontWeight.w600, fontSize: 14)),
                         subtitle: Text(l10n.settings_amoledSubtitle,
                             style: TextStyle(
-                                fontSize: 12,
-                                color: cs.onSurface.withValues(alpha: 0.55))),
+                                fontSize: 12, color: cs.onSurfaceVariant)),
                         value: s.amoledSurfaces,
                         onChanged: (v) {
                           AppHaptics.tap(context, HapticStrength.selection);
@@ -183,8 +181,7 @@ class SettingsScreen extends StatelessWidget {
                                                 s.themeSeed,
                                             style: TextStyle(
                                                 fontSize: 12,
-                                                color: cs.onSurface
-                                                    .withValues(alpha: 0.55))),
+                                                color: cs.onSurfaceVariant)),
                                       ]),
                                 ),
                               ]),
@@ -255,8 +252,7 @@ class SettingsScreen extends StatelessWidget {
                                               l10n.settings_systemDefault,
                                       style: TextStyle(
                                           fontSize: 12,
-                                          color: cs.onSurface
-                                              .withValues(alpha: 0.55))),
+                                          color: cs.onSurfaceVariant)),
                                 ]),
                           ]),
                           const SizedBox(height: 12),
@@ -313,8 +309,7 @@ class SettingsScreen extends StatelessWidget {
                     subtitle: Text(
                         '${currencyInfo(s.currency).name} (${currencyInfo(s.currency).symbol})',
                         style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurface.withValues(alpha: 0.55))),
+                            fontSize: 12, color: cs.onSurfaceVariant)),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () async {
                       final picked = await showCurrencyPicker(context,
@@ -443,7 +438,7 @@ class SettingsScreen extends StatelessWidget {
                       title: Text(l10n.settings_hapticFeedback,
                           style: TextStyle(
                               fontWeight: FontWeight.w600, fontSize: 14)),
-                      subtitle: const Text('Vibrate on interactions'),
+                      subtitle: const Text('Vibra de leve ao tocar nos botões'),
                       value: s.hapticsEnabled,
                       onChanged: (v) {
                         AppHaptics.tap(context, HapticStrength.selection);
@@ -474,8 +469,7 @@ class SettingsScreen extends StatelessWidget {
                             ? s.userName
                             : l10n.settings_notSet,
                         style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurface.withValues(alpha: 0.55))),
+                            fontSize: 12, color: cs.onSurfaceVariant)),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => _editName(context, app),
                   )),
@@ -529,70 +523,11 @@ class SettingsScreen extends StatelessWidget {
                       trailing: Icon(Icons.open_in_new_rounded,
                           size: 18, color: cs.onSurface.withValues(alpha: 0.4)),
                       onTap: () async {
-                        final uri =
-                            Uri.parse('https://github.com/moul4z/Nexo');
+                        final uri = Uri.parse('https://github.com/moul4z/Nexo');
                         if (await canLaunchUrl(uri)) {
                           await launchUrl(uri,
                               mode: LaunchMode.externalApplication);
                         }
-                      },
-                    ),
-                    const Divider(height: 1, indent: 56),
-                    ListTile(
-                      leading:
-                          Icon(Icons.person_outline_rounded, color: cs.primary),
-                      title: Text(l10n.settings_developer,
-                          style: TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(l10n.settings_developerSubtitle),
-                      trailing: Icon(Icons.open_in_new_rounded,
-                          size: 18, color: cs.onSurface.withValues(alpha: 0.4)),
-                      onTap: () {
-                        showDialog(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: Text(l10n.settings_developer,
-                                style: TextStyle(fontWeight: FontWeight.w600)),
-                            contentPadding:
-                                const EdgeInsets.only(top: 16, bottom: 8),
-                            content: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                ListTile(
-                                  leading: const Icon(Icons.code_rounded),
-                                  title: Text(l10n.settings_githubProfile),
-                                  onTap: () async {
-                                    Navigator.pop(ctx);
-                                    final uri = Uri.parse(
-                                        'https://github.com/mina-android');
-                                    if (await canLaunchUrl(uri)) {
-                                      await launchUrl(uri,
-                                          mode: LaunchMode.externalApplication);
-                                    }
-                                  },
-                                ),
-                                ListTile(
-                                  leading: const Icon(Icons.language_rounded),
-                                  title: Text(l10n.settings_developerWebsite),
-                                  onTap: () async {
-                                    Navigator.pop(ctx);
-                                    final uri = Uri.parse(
-                                        'https://portfolio.minaashraf285.workers.dev');
-                                    if (await canLaunchUrl(uri)) {
-                                      await launchUrl(uri,
-                                          mode: LaunchMode.externalApplication);
-                                    }
-                                  },
-                                ),
-                              ],
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx),
-                                child: Text(l10n.settings_close),
-                              ),
-                            ],
-                          ),
-                        );
                       },
                     ),
                   ])),
@@ -666,7 +601,7 @@ class _ThemeCard extends StatelessWidget {
                 size: 22,
                 color: sel
                     ? Theme.of(context).colorScheme.onPrimary
-                    : cs.onSurface.withValues(alpha: 0.65)),
+                    : cs.onSurfaceVariant),
             const SizedBox(height: 5),
             Text(label,
                 style: TextStyle(

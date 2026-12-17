@@ -2,7 +2,39 @@ import 'package:intl/intl.dart';
 
 /// Parses money typed in either Brazilian format (1.234,56 / 1234,56)
 /// or international format (1,234.56 / 1234.56).
-double? parseMoney(String raw) => parseDecimal(raw);
+/// A sum typed in the field ("12,50+8", "90/3") counts too.
+double? parseMoney(String raw) => parseDecimal(raw) ?? parseSum(raw);
+
+/// "12,50+8", "3x19,90", "90/3-5": the result in cents, with × and ÷ first.
+/// Null when it is not a sum.
+double? parseSum(String raw) {
+  final text = raw
+      .replaceAll('US\$', '')
+      .replaceAll('R\$', '')
+      .replaceAll(RegExp(r'\s'), '')
+      .replaceAll('−', '-')
+      .replaceAll(RegExp('[×xX]'), '*')
+      .replaceAll('÷', '/');
+  if (!RegExp(r'^[\d.,]+([-+*/][\d.,]+)+$').hasMatch(text)) return null;
+  final parts = text.split(RegExp(r'[-+*/]')).map(parseDecimal).toList();
+  if (parts.contains(null)) return null;
+  var total = 0.0, term = parts.first!, i = 1;
+  for (final m in RegExp(r'[-+*/]').allMatches(text)) {
+    final n = parts[i++]!;
+    switch (m[0]) {
+      case '*':
+        term *= n;
+      case '/':
+        if (n == 0) return null;
+        term /= n;
+      case final op:
+        total += term;
+        term = op == '-' ? -n : n;
+    }
+  }
+  final result = ((total + term) * 100).round() / 100;
+  return result.isFinite ? result : null;
+}
 
 /// An exchange rate or a unit price: up to six decimal places, and a lone
 /// dot is always the decimal mark (a rate has no thousands).

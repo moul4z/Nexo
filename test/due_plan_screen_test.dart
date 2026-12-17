@@ -80,7 +80,7 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: DuePlanScreen(shortfall: shortfall))));
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 200; i++) {
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 30)));
       await tester.pump();

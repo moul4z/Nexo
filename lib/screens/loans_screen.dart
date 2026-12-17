@@ -25,7 +25,6 @@ class _LoansScreenState extends State<LoansScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (_) => LoanSheet(existing: existing),
     );
   }
@@ -65,7 +64,7 @@ class _LoansScreenState extends State<LoansScreen> {
           // Summary row
           if (app.loans.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+              padding: pagePadding(context, bottom: 8),
               child: Row(
                 children: [
                   _SumChip(
@@ -93,13 +92,13 @@ class _LoansScreenState extends State<LoansScreen> {
                     child: Text(
                       'Nenhum empréstimo cadastrado',
                       style: TextStyle(
-                        color: cs.onSurface.withValues(alpha: 0.5),
+                        color: cs.onSurfaceVariant,
                         fontSize: 14,
                       ),
                     ),
                   )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 100),
+                    padding: pagePadding(context, bottom: 100),
                     children: [
                       if (activeLoans.isNotEmpty) ...[
                         ...activeLoans.map((l) => _LoanCard(
@@ -335,11 +334,7 @@ class _LoanSheetState extends State<LoanSheet> {
 
     final accountsList = app.accounts.where((a) => !a.isGold).toList();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+    return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + viewInsets.bottom),
       child: Form(
         key: _formKey,
@@ -492,8 +487,7 @@ class _LoanSheetState extends State<LoanSheet> {
                 padding: const EdgeInsets.only(top: 4, left: 4),
                 child: Text(
                   'Duração: ${l10n.loans_durationMonths(_durationMonths)}',
-                  style: TextStyle(
-                      fontSize: 12, color: cs.onSurface.withValues(alpha: 0.6)),
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                 ),
               ),
               const SizedBox(height: 12),

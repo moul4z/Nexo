@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
-import '../l10n/app_localizations.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/nexo_ui.dart';
@@ -12,7 +11,6 @@ class NetWorthScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
 
     final app = context.watch<AppProvider>();
@@ -37,12 +35,12 @@ class NetWorthScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          l10n.more_insights, // Fallback if netWorth_title unavailable
+          'Patrimônio',
           style: TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 140),
+        padding: pagePadding(context, bottom: 140),
         children: [
           // Current Net Worth Hero Card
           Card(
@@ -56,7 +54,7 @@ class NetWorthScreen extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
-                      color: cs.onSurface.withValues(alpha: 0.6),
+                      color: cs.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -95,38 +93,42 @@ class NetWorthScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  SizedBox(
-                    height: 180,
-                    child: LineChart(
-                      LineChartData(
-                        lineBarsData: [
-                          LineChartBarData(
-                            spots: spots,
-                            isCurved: true,
-                            color: cs.primary,
-                            barWidth: 3,
-                            dotData: const FlDotData(show: false),
-                            belowBarData: BarAreaData(
-                              show: true,
-                              color: cs.primary.withValues(alpha: 0.12),
+                  if (snapshots.length < 2)
+                    const Text(
+                        'O gráfico aparece com dois dias de histórico. O Nexo guarda um ponto por dia, sozinho.')
+                  else
+                    SizedBox(
+                      height: 180,
+                      child: LineChart(
+                        LineChartData(
+                          lineBarsData: [
+                            LineChartBarData(
+                              spots: spots,
+                              isCurved: true,
+                              color: cs.primary,
+                              barWidth: 3,
+                              dotData: const FlDotData(show: false),
+                              belowBarData: BarAreaData(
+                                show: true,
+                                color: cs.primary.withValues(alpha: 0.12),
+                              ),
+                            ),
+                          ],
+                          gridData: FlGridData(
+                            show: true,
+                            drawVerticalLine: false,
+                            getDrawingHorizontalLine: (value) => FlLine(
+                              color: cs.outlineVariant.withValues(alpha: 0.3),
+                              strokeWidth: 1,
                             ),
                           ),
-                        ],
-                        gridData: FlGridData(
-                          show: true,
-                          drawVerticalLine: false,
-                          getDrawingHorizontalLine: (value) => FlLine(
-                            color: cs.outlineVariant.withValues(alpha: 0.3),
-                            strokeWidth: 1,
-                          ),
+                          borderData: FlBorderData(show: false),
+                          titlesData: const FlTitlesData(show: false),
+                          // The touch tooltip shows the raw number.
+                          lineTouchData: LineTouchData(enabled: !hidden),
                         ),
-                        borderData: FlBorderData(show: false),
-                        titlesData: const FlTitlesData(show: false),
-                        // The touch tooltip shows the raw number.
-                        lineTouchData: LineTouchData(enabled: !hidden),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

@@ -4,6 +4,8 @@ void showAppSnackbar(BuildContext context, String message,
     {VoidCallback? onUndo}) {
   final scaffold = ScaffoldMessenger.of(context);
   scaffold.hideCurrentSnackBar();
+  // Undo needs time to be read and reached.
+  final duration = Duration(seconds: onUndo == null ? 3 : 6);
 
   final controller = scaffold.showSnackBar(
     SnackBar(
@@ -12,13 +14,13 @@ void showAppSnackbar(BuildContext context, String message,
           ? SnackBarAction(label: 'Desfazer', onPressed: onUndo)
           : null,
       behavior: SnackBarBehavior.floating,
-      duration: const Duration(seconds: 3),
+      duration: duration,
     ),
   );
 
-  // Forcefully close the snackbar after 3 seconds to override accessibility services
-  // keeping the snackbar open indefinitely when it has an action.
-  Future.delayed(const Duration(seconds: 3), () {
+  // Closed by hand too: accessibility services keep a bar with an action open
+  // for good.
+  Future.delayed(duration, () {
     try {
       controller.close();
     } catch (_) {}

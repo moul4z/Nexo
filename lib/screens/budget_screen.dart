@@ -497,7 +497,8 @@ class _GoalCard extends StatelessWidget {
     final done = NexoTones.income(context);
     final color = Color(goal.colorValue);
     final monthly = goalMonthlyNeeded(goal, now);
-    final missing = goal.targetAmount - goal.currentAmount;
+    final missing = app.goalMissing(goal);
+    final invested = app.goalInvested(goal);
     final late = !isCompleted &&
         missing > 0 &&
         goal.targetDate != null &&
@@ -583,7 +584,7 @@ class _GoalCard extends StatelessWidget {
                       size: 18,
                       color: locked ? cs.primary : cs.onSurfaceVariant)),
               _Amounts(
-                  top: money(goal.currentAmount),
+                  top: money(goal.currentAmount + invested),
                   bottom: 'de ${money(goal.targetAmount)}',
                   color: isCompleted ? done : null),
             ]),
@@ -964,8 +965,7 @@ class _BudgetSheetState extends State<_BudgetSheet> {
                       children: [
                         Text(l10n.budget_previewFor(catName),
                             style: TextStyle(
-                                fontSize: 12,
-                                color: cs.onSurface.withValues(alpha: 0.6))),
+                                fontSize: 12, color: cs.onSurfaceVariant)),
                         const SizedBox(height: 6),
                         Wrap(spacing: 12, runSpacing: 4, children: [
                           Text(
@@ -977,8 +977,7 @@ class _BudgetSheetState extends State<_BudgetSheet> {
                               l10n.budget_ofAmount(formatAmount(
                                   budgetAmt, app.settings.currency)),
                               style: TextStyle(
-                                  fontSize: 12,
-                                  color: cs.onSurface.withValues(alpha: 0.5))),
+                                  fontSize: 12, color: cs.onSurfaceVariant)),
                         ]),
                         const SizedBox(height: 6),
                         ClipRRect(

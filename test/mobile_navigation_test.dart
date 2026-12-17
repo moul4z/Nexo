@@ -50,13 +50,15 @@ void main() {
     testWidgets('five destinations and grouped tools remain reachable $width',
         (tester) async {
       final app = AppProvider();
+      // The word that fits a fifth of a very narrow screen.
+      final budget = width < 350 ? 'Limites' : 'Orçamento';
       await mount(tester, app, const MainShell(), width);
       final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
       expect(bar.destinations.length, 5);
       expect(bar.labelBehavior, NavigationDestinationLabelBehavior.alwaysShow);
       expect(bar.destinations.map((d) => (d as NavigationDestination).label),
-          ['Hoje', 'Extrato', 'Orçamento', 'Investir', 'Mais']);
-      await tester.tap(find.text('Orçamento'));
+          ['Hoje', 'Extrato', budget, 'Investir', 'Mais']);
+      await tester.tap(find.text(budget));
       await tester.pump();
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 180)));
@@ -71,6 +73,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Planejar e acompanhar'), findsOneWidget);
       expect(find.text('Mês em revisão'), findsOneWidget);
+      await tester.ensureVisible(find.text('Contas e cartões'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Contas e cartões'));
       await tester.pump();
       await tester.runAsync(
@@ -78,6 +82,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AccountsScreen), findsOneWidget);
       Navigator.of(tester.element(find.byType(AccountsScreen))).pop();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Recorrentes e assinaturas'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Recorrentes e assinaturas'));
       await tester.pumpAndSettle();

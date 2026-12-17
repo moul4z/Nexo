@@ -104,7 +104,8 @@ class CdiSource {
   /// Tests replace the network source.
   static CdiSource Function() instance = CdiSource.new;
 
-  /// [code] is the series of the Banco Central: 12 is the CDI, 11 the Selic.
+  /// [code] is the series of the Banco Central: 12 is the CDI, 11 the Selic
+  /// (both per business day) and 433 the IPCA (per month).
   static String _key(int code) =>
       '${DesktopProfile.isTest ? 'cdi_series_qa_v1' : 'cdi_series_v1'}'
       '${code == 12 ? '' : '_$code'}';
@@ -193,8 +194,10 @@ class CdiSource {
       for (final row in jsonDecode(utf8.decode(response.bodyBytes)) as List) {
         final p = (row['data'] as String).split('/');
         final v = double.parse(row['valor'] as String);
-        // A daily CDI above 1% would be over 1,000% a year: not a rate.
-        if (p.length != 3 || !v.isFinite || v < 0 || v > 1) {
+        // A daily CDI above 1% would be over 1,000% a year: not a rate. The
+        // IPCA of a month may be negative.
+        final fits = code == 433 ? v.abs() <= 10 : v >= 0 && v <= 1;
+        if (p.length != 3 || !v.isFinite || !fits) {
           throw const FormatException('CDI inválido');
         }
         out[DateTime(int.parse(p[2]), int.parse(p[1]), int.parse(p[0]))] = v;

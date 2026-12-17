@@ -1,6 +1,9 @@
 package com.ma.expensy
 
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import io.flutter.embedding.android.FlutterFragmentActivity
 import android.os.Build
 import android.os.Bundle
@@ -37,6 +40,33 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         privacy()
+        shortcuts()
+    }
+
+    /**
+     * What a long press on the app icon offers. Set here, not in an XML
+     * file, so the test build opens itself and never the app in daily use.
+     */
+    private fun shortcuts() {
+        if (Build.VERSION.SDK_INT < 25) return
+        val manager = getSystemService(ShortcutManager::class.java) ?: return
+        fun shortcut(route: String, label: String, icon: Int) =
+            ShortcutInfo.Builder(this, route)
+                .setShortLabel(label)
+                .setIcon(Icon.createWithResource(this, icon))
+                .setIntent(Intent(this, MainActivity::class.java)
+                    .setAction(Intent.ACTION_VIEW)
+                    .putExtra(QuickAddWidgetProvider.EXTRA_ROUTE, route))
+                .build()
+        try {
+            manager.dynamicShortcuts = listOf(
+                shortcut(QuickAddWidgetProvider.ROUTE_QUICK_ADD, "Novo lançamento", R.drawable.ic_widget_add),
+                shortcut("notification_inbox", "Para revisar", R.mipmap.ic_launcher),
+                shortcut("agenda", "Agenda", R.mipmap.ic_launcher),
+            )
+        } catch (_: Exception) {
+            // Some launchers refuse shortcuts; the app works without them.
+        }
     }
     private val methodChannelName = "nexo/quick_add"
     private val eventChannelName = "nexo/quick_add_stream"

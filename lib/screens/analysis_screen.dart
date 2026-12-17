@@ -7,6 +7,7 @@ import '../providers/app_provider.dart';
 import '../services/financial_analysis.dart';
 import '../services/transaction_metadata_service.dart';
 import '../widgets/analysis_widgets.dart';
+import '../widgets/nexo_brand.dart';
 import '../widgets/nexo_ui.dart';
 import 'add_transaction_screen.dart';
 import 'net_worth_screen.dart';
@@ -177,49 +178,80 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
             ? 'Sem base percentual no período anterior'
             : '${change >= 0 ? '+' : ''}${change.toStringAsFixed(1).replaceAll('.', ',')}% nas despesas';
     final panels = <Widget>[
-      AnalysisCard(
-          title: widget.closing
-              ? 'Fechamento • ${DateFormat('MMMM yyyy', 'pt_BR').format(month)}'
-              : 'Resumo do período',
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            AnalysisMetrics(values: [
-              ('Receitas realizadas', money(data.income)),
-              ('Despesas realizadas', money(data.expense)),
-              ('Reembolsos identificados', money(data.refunds)),
-              ('Resultado do período', money(data.result))
+      // The ink panel is already a card: no card around it.
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        NexoSectionTitle(widget.closing
+            ? 'Fechamento de ${DateFormat("MMMM 'de' yyyy", 'pt_BR').format(month)}'
+            : 'Resumo do período'),
+        const SizedBox(height: 8),
+        NexoInkPanel(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Resultado do período',
+              style: TextStyle(color: NexoBrand.onInkMuted)),
+          const SizedBox(height: 4),
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(money(data.result),
+                  style: TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: NexoTones.figures,
+                      color: data.result < 0 ? NexoTones.expenseOnInk : null))),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+                child:
+                    NexoInkStat(label: 'Receitas', value: money(data.income))),
+            const SizedBox(width: 8),
+            Expanded(
+                child:
+                    NexoInkStat(label: 'Despesas', value: money(data.expense))),
+            const SizedBox(width: 8),
+            Expanded(
+                child: NexoInkStat(
+                    label: 'Reembolsos', value: money(data.refunds))),
+          ]),
+        ])),
+        const SizedBox(height: 16),
+        if (widget.closing) ...[
+          Text(partial
+              ? 'Fechamento parcial: mês em andamento.'
+              : 'Resumo recalculado a partir dos registros atuais; não bloqueia edições.'),
+          Text(app.settings.hideBalance
+              ? 'Maior categoria oculta'
+              : data.topCategories.isEmpty
+                  ? 'Sem despesas registradas'
+                  : 'Maior categoria: ${app.categoryById(data.topCategories.first.key)?.name ?? 'Sem categoria'}'),
+          const SizedBox(height: 8),
+        ],
+        Text(comparison),
+        Text('Comparação: ${period(f)} com ${period(previousFilter)}'),
+        const SizedBox(height: 8),
+        Text(
+            'Pendências registradas: ${money(data.pendingExpense)} • Transferências de saída: ${money(data.transfers)}'),
+        const ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.only(bottom: 8),
+            shape: Border(),
+            title: Text('Como é calculado'),
+            children: [
+              Text(
+                  'Compras no cartão contam na data da compra; pagar a fatura não gera outra despesa. Resultado = receitas + reembolsos − despesas; não é o saldo bancário.')
             ]),
-            const SizedBox(height: 16),
-            if (widget.closing) ...[
-              Text(partial
-                  ? 'Fechamento parcial: mês em andamento.'
-                  : 'Resumo recalculado a partir dos registros atuais; não bloqueia edições.'),
-              Text(app.settings.hideBalance
-                  ? 'Maior categoria oculta'
-                  : data.topCategories.isEmpty
-                      ? 'Sem despesas registradas'
-                      : 'Maior categoria: ${app.categoryById(data.topCategories.first.key)?.name ?? 'Sem categoria'}'),
-              const SizedBox(height: 8),
-            ],
-            Text(comparison),
-            Text('Comparação: ${period(f)} com ${period(previousFilter)}'),
-            const SizedBox(height: 8),
-            Text(
-                'Pendências registradas: ${money(data.pendingExpense)} • Transferências de saída: ${money(data.transfers)}'),
-            const SizedBox(height: 8),
-            const Text(
-                'Compras no cartão contam na data da compra; pagar a fatura não gera outra despesa. Resultado = receitas + reembolsos − despesas; não é o saldo bancário.'),
-            TextButton.icon(
-                onPressed: () => openAnalysisEntries(
-                    context, data.realized, 'Lançamentos do período'),
-                icon: const Icon(Icons.receipt_long),
-                label: Text('Ver ${data.realized.length} lançamentos')),
-          ])),
+        TextButton.icon(
+            onPressed: () => openAnalysisEntries(
+                context, data.realized, 'Lançamentos do período'),
+            icon: const Icon(Icons.receipt_long),
+            label: Text('Ver ${ptCount(data.realized.length, 'lançamento')}')),
+      ]),
       AnalysisCard(
           title: 'Para onde foi meu dinheiro',
           child: CategoryBreakdown(
               app: app,
               data: data,
+              previous: previous,
               onCategory: (id) => openAnalysisEntries(
                   context,
                   data.realized
@@ -357,8 +389,10 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                           label:
                               app.categoryById(e.key)?.name ?? 'Sem categoria',
                           value: e.value,
-                          color: Color(app.categoryById(e.key)?.colorValue ??
-                              0xff607d8b)),
+                          color: NexoTones.category(
+                              context,
+                              Color(app.categoryById(e.key)?.colorValue ??
+                                  0xff607d8b))),
                     if (rest > .005)
                       SankeyFlow(
                           label: 'Outras categorias',
@@ -495,71 +529,68 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                     child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 1440),
                         child: Column(children: [
-                          Row(children: [
-                            IconButton(
-                                tooltip: 'Mês anterior',
-                                icon: const Icon(Icons.chevron_left),
-                                onPressed: () => setState(() {
-                                      custom = null;
-                                      month =
-                                          DateTime(month.year, month.month - 1);
-                                    })),
-                            Expanded(
-                                child: Text(
-                                    custom == null
-                                        ? DateFormat('MMMM yyyy', 'pt_BR')
-                                            .format(month)
-                                        : period(f),
-                                    textAlign: TextAlign.center)),
-                            IconButton(
-                                tooltip: 'Próximo mês',
-                                icon: const Icon(Icons.chevron_right),
-                                onPressed: () => setState(() {
-                                      custom = null;
-                                      month =
-                                          DateTime(month.year, month.month + 1);
-                                    }))
-                          ]),
+                          NexoMonthPill(
+                              label: custom == null
+                                  ? ptMonthYear(month)
+                                  : period(f),
+                              onPrevious: () => setState(() {
+                                    custom = null;
+                                    month =
+                                        DateTime(month.year, month.month - 1);
+                                  }),
+                              onNext: !month.isBefore(DateTime(
+                                      DateTime.now().year,
+                                      DateTime.now().month))
+                                  ? null
+                                  : () => setState(() {
+                                        custom = null;
+                                        month = DateTime(
+                                            month.year, month.month + 1);
+                                      })),
+                          const SizedBox(height: 12),
                           if (!widget.closing)
-                            Wrap(spacing: 8, runSpacing: 8, children: [
-                              OutlinedButton.icon(
-                                  onPressed: () => filters(app),
-                                  icon: const Icon(Icons.filter_list),
-                                  label: const Text('Filtros')),
-                              OutlinedButton.icon(
-                                  onPressed: () async {
-                                    final range = await showDateRangePicker(
-                                        context: context,
-                                        firstDate: DateTime(1900),
-                                        lastDate: DateTime(2200),
-                                        initialDateRange: DateTimeRange(
-                                            start: f.from, end: f.to));
-                                    if (range != null && mounted)
-                                      setState(() => custom = range);
-                                  },
-                                  icon: const Icon(Icons.date_range),
-                                  label: const Text('Período')),
-                              if (account != null ||
-                                  category != null ||
-                                  subcategory != null ||
-                                  type != null ||
-                                  custom != null)
-                                TextButton(
-                                    onPressed: () => setState(() {
-                                          account = category =
-                                              subcategory = type = null;
-                                          custom = null;
-                                        }),
-                                    child: const Text('Limpar filtros')),
-                              TextButton(
-                                  onPressed: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                          builder: (_) => AnalysisScreen(
-                                              initialMonth: month,
-                                              closing: true))),
-                                  child: const Text('Fechamento mensal')),
-                            ]),
+                            SizedBox(
+                                width: double.infinity,
+                                child:
+                                    Wrap(spacing: 8, runSpacing: 8, children: [
+                                  OutlinedButton.icon(
+                                      onPressed: () => filters(app),
+                                      icon: const Icon(Icons.filter_list),
+                                      label: const Text('Filtros')),
+                                  OutlinedButton.icon(
+                                      onPressed: () async {
+                                        final range = await showDateRangePicker(
+                                            context: context,
+                                            firstDate: DateTime(1900),
+                                            lastDate: DateTime(2200),
+                                            initialDateRange: DateTimeRange(
+                                                start: f.from, end: f.to));
+                                        if (range != null && mounted)
+                                          setState(() => custom = range);
+                                      },
+                                      icon: const Icon(Icons.date_range),
+                                      label: const Text('Período')),
+                                  if (account != null ||
+                                      category != null ||
+                                      subcategory != null ||
+                                      type != null ||
+                                      custom != null)
+                                    TextButton(
+                                        onPressed: () => setState(() {
+                                              account = category =
+                                                  subcategory = type = null;
+                                              custom = null;
+                                            }),
+                                        child: const Text('Limpar filtros')),
+                                  TextButton(
+                                      onPressed: () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                              builder: (_) => AnalysisScreen(
+                                                  initialMonth: month,
+                                                  closing: true))),
+                                      child: const Text('Fechamento mensal')),
+                                ])),
                           if (account != null ||
                               category != null ||
                               subcategory != null ||

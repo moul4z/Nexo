@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/nexo_tokens.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -150,7 +151,7 @@ class _DateBox extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Ink(
-        padding: const EdgeInsets.all(16),
+        padding: pagePadding(context),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(16),

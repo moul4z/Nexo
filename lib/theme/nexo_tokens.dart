@@ -129,3 +129,12 @@ abstract final class NexoChart {
         : theme.colorScheme.onSurfaceVariant;
   }
 }
+
+/// Margins of a whole page: 16 on the phone; on a wide window the content
+/// stays in a readable column in the middle instead of stretching.
+EdgeInsets pagePadding(BuildContext context,
+    {double top = 8, double bottom = 32, double maxWidth = 960}) {
+  final side = (MediaQuery.sizeOf(context).width - maxWidth) / 2;
+  return EdgeInsets.fromLTRB(
+      side > 16 ? side : 16, top, side > 16 ? side : 16, bottom);
+}

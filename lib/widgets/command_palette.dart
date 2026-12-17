@@ -11,11 +11,15 @@ import '../screens/backup_screen.dart';
 import '../screens/balance_check_screen.dart';
 import '../screens/card_invoice_screen.dart';
 import '../screens/categories_screen.dart';
+import '../screens/compare_purchase_screen.dart';
+import '../screens/contribution_screen.dart';
 import '../screens/finance_export_screen.dart';
 import '../screens/help_screen.dart';
 import '../screens/import_rules_screen.dart';
+import '../screens/leftover_screen.dart';
 import '../screens/lended_screen.dart';
 import '../screens/loans_screen.dart';
+import '../screens/mei_screen.dart';
 import '../screens/month_review_screen.dart';
 import '../screens/notification_inbox_screen.dart';
 import '../screens/reminder_settings_screen.dart';
@@ -215,6 +219,30 @@ List<CommandEntry> paletteEntries(AppProvider app, String query) {
         keywords:
             'simulação simulacao cenário cenario e se previsão caixa rotativo',
         run: (h) => h.push(const SimulateScreen())),
+    CommandEntry(
+        title: 'Dividir a sobra',
+        subtitle: 'Quanto guardar por mês e para qual objetivo',
+        icon: Icons.call_split,
+        keywords: 'guardar poupar objetivo reserva sobra',
+        run: (h) => h.push(const LeftoverScreen())),
+    CommandEntry(
+        title: 'Comparar compra',
+        subtitle: 'À vista, parcelado, financiado ou consórcio',
+        icon: Icons.balance_outlined,
+        keywords: 'moto carro parcelar financiamento consorcio juros',
+        run: (h) => h.push(const ComparePurchaseScreen())),
+    CommandEntry(
+        title: 'Teto do MEI',
+        subtitle: 'Faturamento do ano',
+        icon: Icons.storefront_outlined,
+        keywords: 'mei cnpj faturamento limite nota',
+        run: (h) => h.push(const MeiScreen())),
+    CommandEntry(
+        title: 'Plano de aportes',
+        subtitle: 'Carteira desejada e para onde vai o próximo aporte',
+        icon: Icons.track_changes_outlined,
+        keywords: 'investir aporte carteira meta rebalancear',
+        run: (h) => h.push(const ContributionScreen())),
     CommandEntry(
         title: 'Mês em revisão',
         icon: Icons.auto_stories_outlined,

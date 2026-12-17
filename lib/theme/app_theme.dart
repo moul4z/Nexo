@@ -369,6 +369,8 @@ ThemeData _base(ColorScheme cs, String appFont) {
     filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
             minimumSize: const Size(64, 48),
+            // Room above and below when a long label takes two lines.
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             textStyle:
                 fontTextTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
             shape: RoundedRectangleBorder(
@@ -376,6 +378,7 @@ ThemeData _base(ColorScheme cs, String appFont) {
     outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
             minimumSize: const Size(64, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             side: BorderSide(color: cs.outline),
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(NexoRadius.field)))),

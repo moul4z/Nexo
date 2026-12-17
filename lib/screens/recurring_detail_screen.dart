@@ -104,7 +104,7 @@ class _RecurringDetailScreenState extends State<RecurringDetailScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: pagePadding(context),
         children: [
           Container(
             padding: const EdgeInsets.all(18),
@@ -231,7 +231,9 @@ class _RecurringDetailScreenState extends State<RecurringDetailScreen> {
                     label: 'Outra moeda',
                     value: app.settings.hideBalance
                         ? f.currency
-                        : '${formatAmount(f.amount, f.currency)} a ${'${f.rate}'.replaceAll('.', ',')}, taxa ${'${f.feeAt(r.completedOccurrences)}'.replaceAll('.', ',')}${f.feePerUnit ? ' por ${f.currency}' : '%'}',
+                        : '${formatAmount(f.amount, f.currency)} a ${'${f.rate}'.replaceAll('.', ',')}, taxa ${'${f.feeAt(r.completedOccurrences)}'.replaceAll('.', ',')}${f.feePerUnit ? ' por ${f.currency}' : '%'}'
+                            '${f.keep > 0 ? ', ${formatAmount(f.keep, f.currency)} ficam em ${f.currency}' : ''}'
+                            '${f.via.isEmpty ? '' : ', por ${f.via}'}',
                   ),
                 if (r.notes.trim().isNotEmpty)
                   _InfoTile(
@@ -243,39 +245,30 @@ class _RecurringDetailScreenState extends State<RecurringDetailScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              if (r.canSkip)
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: !r.canComplete
-                        ? null
-                        : () async {
-                            await confirmRecurringAction(context, app, r,
-                                skip: true);
-                            await _loadHistory();
-                          },
-                    icon: const Icon(Icons.skip_next_rounded),
-                    label: const Text('Pular próxima'),
-                  ),
-                ),
-              if (r.canSkip) const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: !r.canComplete
-                      ? null
-                      : () async {
-                          await confirmRecurringAction(context, app, r);
-                          await _loadHistory();
-                        },
-                  icon: const Icon(Icons.done_all_rounded),
-                  label: Text(r.paymentType == 'income'
-                      ? 'Registrar recebimento'
-                      : 'Registrar pagamento'),
-                ),
-              ),
-            ],
+          FilledButton.icon(
+            onPressed: !r.canComplete
+                ? null
+                : () async {
+                    await confirmRecurringAction(context, app, r);
+                    await _loadHistory();
+                  },
+            icon: const Icon(Icons.done_all_rounded),
+            label: Text(r.paymentType == 'income'
+                ? 'Registrar recebimento'
+                : 'Registrar pagamento'),
           ),
+          const SizedBox(height: 8),
+          if (r.canSkip)
+            OutlinedButton.icon(
+              onPressed: !r.canComplete
+                  ? null
+                  : () async {
+                      await confirmRecurringAction(context, app, r, skip: true);
+                      await _loadHistory();
+                    },
+              icon: const Icon(Icons.skip_next_rounded),
+              label: const Text('Pular próxima'),
+            ),
           if (r.canComplete && !r.hasSkippedInstallments)
             Align(
                 alignment: Alignment.centerLeft,

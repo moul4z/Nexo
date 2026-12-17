@@ -33,6 +33,8 @@ import '../services/credit_reminder_service.dart';
 import '../services/loan_reminder_service.dart';
 import '../services/loan_ledger.dart';
 import '../investments/investment_models.dart';
+import '../services/daily_spending.dart';
+import '../services/monthly_room.dart';
 import '../investments/investment_repository.dart';
 import '../services/net_worth_history.dart';
 import '../services/envelopes.dart';
@@ -66,6 +68,21 @@ class AppSettings {
 
   /// The goal whose target follows the fixed costs (see EmergencyPlan).
   Map<String, dynamic> emergencyPlan;
+
+  /// Percent of what a month leaves, per goal id; the rest is free.
+  Map<String, dynamic> leftoverPlan;
+
+  /// Investments that count for a goal: investment id → goal id.
+  Map<String, dynamic> goalInvestments;
+
+  /// The last day each account matched the bank: account id → AAAA-MM-DD.
+  Map<String, dynamic> accountChecks;
+
+  /// Percent of the portfolio wanted in each class.
+  Map<String, dynamic> allocationTargets;
+
+  /// Categories and accounts of the MEI and the day it opened.
+  Map<String, dynamic> meiProfile;
   bool dailyReminderEnabled;
   String dailyReminderTime;
   bool hapticsEnabled;
@@ -94,6 +111,11 @@ class AppSettings {
     this.referenceIncome = 0,
     this.budgetRules = const {},
     this.emergencyPlan = const {},
+    this.leftoverPlan = const {},
+    this.goalInvestments = const {},
+    this.meiProfile = const {},
+    this.accountChecks = const {},
+    this.allocationTargets = const {},
     this.dailyReminderEnabled = false,
     this.dailyReminderTime = '22:00',
     this.hapticsEnabled = true,
@@ -119,6 +141,11 @@ class AppSettings {
         'referenceIncome': referenceIncome,
         'budgetRules': budgetRules,
         'emergencyPlan': emergencyPlan,
+        'leftoverPlan': leftoverPlan,
+        'goalInvestments': goalInvestments,
+        'meiProfile': meiProfile,
+        'accountChecks': accountChecks,
+        'allocationTargets': allocationTargets,
         'dailyReminderEnabled': dailyReminderEnabled,
         'dailyReminderTime': dailyReminderTime,
         'hapticsEnabled': hapticsEnabled,
@@ -227,6 +254,16 @@ class AppSettings {
           (j['budgetRules'] as Map?)?.cast<String, dynamic>() ?? const {},
       emergencyPlan:
           (j['emergencyPlan'] as Map?)?.cast<String, dynamic>() ?? const {},
+      leftoverPlan:
+          (j['leftoverPlan'] as Map?)?.cast<String, dynamic>() ?? const {},
+      goalInvestments:
+          (j['goalInvestments'] as Map?)?.cast<String, dynamic>() ?? const {},
+      meiProfile:
+          (j['meiProfile'] as Map?)?.cast<String, dynamic>() ?? const {},
+      accountChecks:
+          (j['accountChecks'] as Map?)?.cast<String, dynamic>() ?? const {},
+      allocationTargets:
+          (j['allocationTargets'] as Map?)?.cast<String, dynamic>() ?? const {},
       dailyReminderEnabled: (j['dailyReminderEnabled'] as bool?) ?? false,
       dailyReminderTime: (j['dailyReminderTime'] as String?) ?? '22:00',
       hapticsEnabled: (j['hapticsEnabled'] as bool?) ?? true,
@@ -623,6 +660,11 @@ class AppProvider extends ChangeNotifier {
     'lockedGoalIds',
     'budgetRules',
     'emergencyPlan',
+    'leftoverPlan',
+    'goalInvestments',
+    'meiProfile',
+    'accountChecks',
+    'allocationTargets',
   };
 
   static const _sharedSeededKey = 'nexo_shared_settings_seeded_v1';
@@ -765,6 +807,21 @@ class AppProvider extends ChangeNotifier {
         break;
       case 'emergencyPlan':
         settings.emergencyPlan = (value as Map).cast<String, dynamic>();
+        break;
+      case 'leftoverPlan':
+        settings.leftoverPlan = (value as Map).cast<String, dynamic>();
+        break;
+      case 'goalInvestments':
+        settings.goalInvestments = (value as Map).cast<String, dynamic>();
+        break;
+      case 'meiProfile':
+        settings.meiProfile = (value as Map).cast<String, dynamic>();
+        break;
+      case 'accountChecks':
+        settings.accountChecks = (value as Map).cast<String, dynamic>();
+        break;
+      case 'allocationTargets':
+        settings.allocationTargets = (value as Map).cast<String, dynamic>();
         break;
       case 'dailyReminderEnabled':
         settings.dailyReminderEnabled = value as bool;
@@ -2547,10 +2604,75 @@ class AppProvider extends ChangeNotifier {
     return sum;
   }
 
+  /// The last day this account matched the bank; null when it never did.
+  DateTime? accountCheckedUntil(String id) =>
+      DateTime.tryParse('${settings.accountChecks[id] ?? ''}');
+
+  /// Why to check the account again: [t] changed a day that already matched
+  /// the bank. Null when it did not.
+  String? checkedAgain(AppTransaction t) {
+    final until = accountCheckedUntil(t.accountId);
+    if (until == null || t.date.isAfter(until.add(const Duration(days: 1)))) {
+      return null;
+    }
+    final name = accountById(t.accountId)?.name;
+    return name == null
+        ? null
+        : '$name já batia com o banco até ${until.day.toString().padLeft(2, '0')}/${until.month.toString().padLeft(2, '0')}: confira de novo.';
+  }
+
+  /// Keeps the day an account matched the bank, never an older one.
+  Future<void> markAccountsChecked(Map<String, DateTime> days) async {
+    final next = {...settings.accountChecks};
+    for (final e in days.entries) {
+      final day = e.value.toIso8601String().substring(0, 10);
+      final old = '${next[e.key] ?? ''}';
+      if (day.compareTo(old) > 0) next[e.key] = day;
+    }
+    if (!mapEquals(next, settings.accountChecks)) {
+      await updateSetting('accountChecks', next);
+    }
+  }
+
+  /// What the investments tied to this goal are worth, in its currency. Only
+  /// for the goal: net worth already counts them as investments.
+  double goalInvested(SavingsGoal g) {
+    final links = settings.goalInvestments;
+    var reais = 0.0;
+    for (final p in investmentPositions) {
+      if (!p.investment.archived && links[p.investment.id] == g.id) {
+        reais += p.value / 100;
+      }
+    }
+    return reais == 0 ? 0 : convertBetween(reais, 'BRL', g.currency) ?? reais;
+  }
+
+  double goalMissing(SavingsGoal g) {
+    final v = g.targetAmount - g.currentAmount - goalInvested(g);
+    return v > 0 ? v : 0;
+  }
+
   double goalProgress(SavingsGoal g) {
     if (g.targetAmount <= 0) return 0.0;
-    return (g.currentAmount / g.targetAmount).clamp(0.0, 1.0);
+    return ((g.currentAmount + goalInvested(g)) / g.targetAmount)
+        .clamp(0.0, 1.0);
   }
+
+  /// What a full month leaves, from the recurring entries and the spending
+  /// of the last four weeks.
+  MonthlyRoom monthlyRoom(DateTime now) => MonthlyRoom.of(
+      now: now,
+      recurring: recurring,
+      accountById: accountById,
+      daily: DailySpending.average(
+          now: now,
+          accounts: accounts,
+          transactions: transactions,
+          metadata: transactionMetadata,
+          currency: settings.currency,
+          convert: convertToMain),
+      convert: convertToMain,
+      currency: settings.currency);
 
   Future<void> addSavingsGoal(SavingsGoal g) async {
     await DBHelper.insertSavingsGoal(g);
@@ -2890,7 +3012,7 @@ class AppProvider extends ChangeNotifier {
     if (result == null || result.files.isEmpty) return null;
     final ext = result.files.first.extension?.toLowerCase();
     if (ext != 'json') {
-      throw const FormatException('Please select a .json file.');
+      throw const FormatException('Escolha um arquivo .json do Nexo.');
     }
 
     final bytes = result.files.first.bytes;
@@ -2905,8 +3027,7 @@ class AppProvider extends ChangeNotifier {
 
     final dynamic decoded = jsonDecode(jsonStr);
     if (decoded is! Map) {
-      throw const FormatException(
-          'Invalid backup file: top-level value is not a JSON object.');
+      throw const FormatException('Este arquivo não é um backup do Nexo.');
     }
     final data = Map<String, dynamic>.from(decoded);
 
@@ -2997,7 +3118,7 @@ class AppProvider extends ChangeNotifier {
 
     final ext = result.files.first.extension?.toLowerCase();
     if (source == 'greenstash' && ext != 'json') {
-      throw const FormatException('Please select a .json file.');
+      throw const FormatException('Escolha um arquivo .json do Nexo.');
     }
 
     final bytes = result.files.first.bytes;

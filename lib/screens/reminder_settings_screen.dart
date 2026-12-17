@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/nexo_tokens.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../services/financial_reminders.dart';
@@ -49,7 +50,7 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
     final app = context.watch<AppProvider>();
     return Scaffold(
         appBar: AppBar(title: const Text('Notificações')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
+        body: ListView(padding: pagePadding(context), children: [
           const Text(
               'Lembretes discretos, sem valores ou estabelecimentos na notificação. São atualizados quando você abre o Nexo ou altera seus dados. O Android pode atrasar a entrega para economizar bateria.'),
           TextButton.icon(

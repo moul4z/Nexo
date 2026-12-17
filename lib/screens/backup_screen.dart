@@ -281,8 +281,10 @@ class _BackupScreenState extends State<BackupScreen> {
           Row(children: [
             Expanded(
                 child: Text(l10n.backup_whatsIncluded,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: cs.onSurface.withValues(alpha: 0.6)))),
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelMedium
+                        ?.copyWith(color: cs.onSurfaceVariant))),
             Text(l10n.backup_everythingAlways,
                 style: TextStyle(
                     fontSize: 12,
@@ -335,8 +337,7 @@ class _BackupScreenState extends State<BackupScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               l10n.backup_backupDescription,
-              style: TextStyle(
-                  fontSize: 12, color: cs.onSurface.withValues(alpha: 0.55)),
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
           ),
           const SizedBox(height: 20),
@@ -346,7 +347,7 @@ class _BackupScreenState extends State<BackupScreen> {
               style: Theme.of(context)
                   .textTheme
                   .labelMedium
-                  ?.copyWith(color: cs.onSurface.withValues(alpha: 0.6))),
+                  ?.copyWith(color: cs.onSurfaceVariant)),
           const SizedBox(height: 8),
           Card(
               child: Padding(
@@ -399,7 +400,7 @@ class _BackupScreenState extends State<BackupScreen> {
               style: Theme.of(context)
                   .textTheme
                   .labelMedium
-                  ?.copyWith(color: cs.onSurface.withValues(alpha: 0.6))),
+                  ?.copyWith(color: cs.onSurfaceVariant)),
           const SizedBox(height: 8),
           Card(
               child: Padding(
@@ -424,8 +425,7 @@ class _BackupScreenState extends State<BackupScreen> {
                             fontWeight: FontWeight.w600, fontSize: 15)),
                     Text(l10n.backup_picksABackupFileAndR,
                         style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurface.withValues(alpha: 0.6))),
+                            fontSize: 12, color: cs.onSurfaceVariant)),
                   ],
                 )),
               ]),
@@ -501,7 +501,7 @@ class _BackupScreenState extends State<BackupScreen> {
               style: Theme.of(context)
                   .textTheme
                   .labelMedium
-                  ?.copyWith(color: cs.onSurface.withValues(alpha: 0.6))),
+                  ?.copyWith(color: cs.onSurfaceVariant)),
           const SizedBox(height: 8),
           Card(
               child: Padding(
@@ -539,7 +539,7 @@ class _BackupScreenState extends State<BackupScreen> {
               style: Theme.of(context)
                   .textTheme
                   .labelMedium
-                  ?.copyWith(color: cs.onSurface.withValues(alpha: 0.6))),
+                  ?.copyWith(color: cs.onSurfaceVariant)),
           const SizedBox(height: 8),
           Card(
               child: Padding(
@@ -564,8 +564,7 @@ class _BackupScreenState extends State<BackupScreen> {
                             fontWeight: FontWeight.w600, fontSize: 15)),
                     Text(l10n.backup_importDescription,
                         style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurface.withValues(alpha: 0.6))),
+                            fontSize: 12, color: cs.onSurfaceVariant)),
                   ],
                 )),
               ]),

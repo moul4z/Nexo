@@ -1,0 +1,10 @@
+{
+  "_": "Regra de ContributionPlan.split (lib/services/contribution_plan.dart) e contributionSplit (portfolio.ts). Valores inventados, em centavos.",
+  "cases": [
+    {"name": "carteira vazia segue as metas", "current": {}, "targets": {"Renda fixa": 60, "Ações": 40}, "amount": 100000, "expected": {"Renda fixa": 60000, "Ações": 40000}},
+    {"name": "tudo vai para a classe que está atrás", "current": {"Renda fixa": 900000, "Ações": 100000}, "targets": {"Renda fixa": 50, "Ações": 50}, "amount": 100000, "expected": {"Ações": 100000}},
+    {"name": "divide na proporção do que falta", "current": {"Renda fixa": 500000, "Ações": 300000, "ETFs": 200000}, "targets": {"Renda fixa": 50, "Ações": 30, "ETFs": 20}, "amount": 100001, "expected": {"Renda fixa": 50001, "Ações": 30000, "ETFs": 20000}},
+    {"name": "classe fora das metas conta no total", "current": {"Cripto": 200000, "Renda fixa": 0}, "targets": {"Renda fixa": 100}, "amount": 50000, "expected": {"Renda fixa": 50000}},
+    {"name": "sem metas não sugere", "current": {"Renda fixa": 1000}, "targets": {}, "amount": 50000, "expected": {}}
+  ]
+}

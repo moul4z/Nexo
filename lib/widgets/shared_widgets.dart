@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
+import '../utils/finance_input.dart';
 import '../utils/haptics.dart';
 import '../screens/add_transaction_screen.dart';
 import 'package:provider/provider.dart';
@@ -19,12 +20,14 @@ class EmptyState extends StatelessWidget {
   /// A button that does the one thing an empty list asks for.
   final String? action;
   final VoidCallback? onAction;
+  final IconData actionIcon;
   const EmptyState(
       {super.key,
       required this.icon,
       required this.message,
       this.subMessage,
       this.action,
+      this.actionIcon = Icons.add,
       this.onAction});
 
   @override
@@ -65,7 +68,7 @@ class EmptyState extends StatelessWidget {
           const SizedBox(height: 14),
           FilledButton.tonalIcon(
               onPressed: onAction,
-              icon: const Icon(Icons.add),
+              icon: Icon(actionIcon),
               label: Text(action!)),
         ],
       ]),
@@ -316,6 +319,9 @@ class AccountCardPicker extends StatelessWidget {
   final List<Account> accounts;
   final String? selectedId;
   final bool allowNone;
+
+  /// Shown but not selectable (the account the money leaves).
+  final String? disabledId;
   final void Function(String?) onSelected;
 
   const AccountCardPicker({
@@ -323,6 +329,7 @@ class AccountCardPicker extends StatelessWidget {
     required this.accounts,
     required this.selectedId,
     this.allowNone = false,
+    this.disabledId,
     required this.onSelected,
   });
 
@@ -336,8 +343,11 @@ class AccountCardPicker extends StatelessWidget {
         ? [null, ...filtered.map((a) => a as Account?)]
         : filtered.map((a) => a as Account?).toList();
 
+    final hidden =
+        context.select<AppProvider, bool>((a) => a.settings.hideBalance);
+    final scale = MediaQuery.textScalerOf(context).scale(1);
     return SizedBox(
-      height: 76,
+      height: 40 + 40 * scale,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: items.length,
@@ -350,48 +360,54 @@ class AccountCardPicker extends StatelessWidget {
           }
           final sel = selectedId == acc.id;
           final color = Color(acc.colorValue);
-          return GestureDetector(
-            onTap: () => onSelected(acc.id),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 100),
-              width: 125,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: sel ? color : color.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                    color: sel ? color : color.withValues(alpha: 0.35),
-                    width: sel ? 2 : 1),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AccountTypeIcon(
-                      type: acc.type,
-                      size: 14,
-                      color: sel ? NexoTones.on(color) : color),
-                  const SizedBox(height: 3),
-                  Text(acc.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: sel ? NexoTones.on(color) : color)),
-                  Text(formatAmount(acc.balance, acc.currency),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontFeatures: NexoTones.figures,
-                          fontSize: 12,
-                          color: sel
-                              ? NexoTones.on(color).withValues(alpha: 0.8)
-                              : cs.onSurface.withValues(alpha: 0.5))),
-                ],
-              ),
-            ),
-          );
+          final off = disabledId == acc.id;
+          final tone = off
+              ? cs.onSurface.withValues(alpha: 0.4)
+              : sel
+                  ? NexoTones.on(color)
+                  : NexoTones.category(context, color);
+          return Semantics(
+              button: true,
+              selected: sel,
+              enabled: !off,
+              child: GestureDetector(
+                onTap: off ? null : () => onSelected(acc.id),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 100),
+                  width: 125 * scale.clamp(1, 1.3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: sel ? color : color.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: sel ? color : color.withValues(alpha: 0.35),
+                        width: sel ? 2 : 1),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AccountTypeIcon(type: acc.type, size: 14, color: tone),
+                      const SizedBox(height: 3),
+                      Text(acc.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: tone)),
+                      Text(formatShown(acc.balance, acc.currency, hidden),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontFeatures: NexoTones.figures,
+                              fontSize: 12,
+                              color: sel || off ? tone : cs.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+              ));
         },
       ),
     );
@@ -423,15 +439,13 @@ class _NoneCard extends StatelessWidget {
         ),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(Icons.block_outlined,
-              size: 16,
-              color: sel ? cs.primary : cs.onSurface.withValues(alpha: 0.5)),
+              size: 16, color: sel ? cs.primary : cs.onSurfaceVariant),
           const SizedBox(height: 4),
           Text(l10n.shared_widgets_none,
               style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color:
-                      sel ? cs.primary : cs.onSurface.withValues(alpha: 0.6))),
+                  color: sel ? cs.primary : cs.onSurfaceVariant)),
         ]),
       ),
     );
@@ -943,5 +957,62 @@ class _ExpandableFabState extends State<ExpandableFab>
         ),
       ],
     );
+  }
+}
+
+/// Sums in the amount field. Phone number pads have no "+", so the signs sit
+/// under the field; once there is a sum, its result shows beside them.
+class AmountKeys extends StatelessWidget {
+  const AmountKeys(
+      {super.key,
+      required this.controller,
+      required this.currency,
+      required this.onChanged});
+  final TextEditingController controller;
+  final String currency;
+  final VoidCallback onChanged;
+
+  void _add(String sign) {
+    final text = controller.text.trimRight();
+    if (text.isEmpty) return;
+    final open = RegExp(r'[-+−×÷*/]$').hasMatch(text);
+    controller.text =
+        '${open ? text.substring(0, text.length - 1) : text}$sign';
+    controller.selection =
+        TextSelection.collapsed(offset: controller.text.length);
+    onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    final phone =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    final result = parseDecimal(controller.text) == null
+        ? parseSum(controller.text)
+        : null;
+    if (!phone && result == null) return const SizedBox.shrink();
+    return Row(children: [
+      if (phone)
+        for (final (sign, name) in const [
+          ('+', 'Somar'),
+          ('−', 'Subtrair'),
+          ('×', 'Multiplicar'),
+          ('÷', 'Dividir'),
+        ])
+          IconButton(
+              tooltip: name,
+              onPressed: () => _add(sign),
+              icon: Text(sign,
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w600))),
+      if (result != null)
+        Expanded(
+            child: Text('= ${formatAmount(result, currency)}',
+                textAlign: phone ? TextAlign.end : TextAlign.start,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600))),
+    ]);
   }
 }

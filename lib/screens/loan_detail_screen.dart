@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/snackbar.dart';
 import 'loans_screen.dart';
+import '../widgets/nexo_brand.dart';
 import '../widgets/nexo_ui.dart';
 
 class LoanDetailScreen extends StatefulWidget {
@@ -32,7 +33,6 @@ class _LoanDetailScreenState extends State<LoanDetailScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (_) => _LogPaymentSheet(loan: _loan),
     );
   }
@@ -61,17 +61,18 @@ class _LoanDetailScreenState extends State<LoanDetailScreen> {
         title: Text(_loan.name),
         actions: [
           IconButton(
+            tooltip: 'Editar empréstimo',
             icon: const Icon(Icons.edit_outlined),
             onPressed: () {
               showModalBottomSheet(
                 context: context,
                 isScrollControlled: true,
-                backgroundColor: Colors.transparent,
                 builder: (_) => LoanSheet(existing: _loan),
               );
             },
           ),
           IconButton(
+            tooltip: 'Excluir empréstimo',
             icon: const Icon(Icons.delete_outline),
             onPressed: () {
               showDialog(
@@ -89,7 +90,6 @@ class _LoanDetailScreenState extends State<LoanDetailScreen> {
                           foregroundColor: NexoTones.expense(context)),
                       onPressed: () async {
                         Navigator.pop(c); // close dialog
-                        Navigator.pop(context); // go back to loans screen
                         final undo = await app.deleteLoanWithUndo(_loan.id);
                         if (context.mounted) {
                           showAppSnackbar(
@@ -97,6 +97,7 @@ class _LoanDetailScreenState extends State<LoanDetailScreen> {
                             'Excluído: ${_loan.name}',
                             onUndo: undo,
                           );
+                          Navigator.pop(context);
                         }
                       },
                       child: Text(l10n.shared_widgets_delete_),
@@ -108,306 +109,190 @@ class _LoanDetailScreenState extends State<LoanDetailScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: ListView(
+        padding: pagePadding(context, bottom: 100),
         children: [
-          // Header Summary Card
-          Container(
-            color: cs.primary,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-            child: Card(
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15)),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+          NexoInkPanel(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          l10n.loans_remaining,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: cs.onSurface.withValues(alpha: 0.5),
-                          ),
-                        ),
-                        if (_loan.isSettled)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: NexoTones.income(context)
-                                  .withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              l10n.loans_settled.toUpperCase(),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: NexoTones.income(context),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      money(remaining, cur),
-                      style: TextStyle(
-                        fontFeatures: NexoTones.figures,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w600,
-                        color: remaining > 0
-                            ? cs.primary
-                            : NexoTones.income(context),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${l10n.loans_paid}: ${money(totalPaid, cur)}',
-                          style: TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.w500),
-                        ),
-                        Text(
-                          '${(progress * 100).toStringAsFixed(0)}%',
-                          style: TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.w500),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    LinearProgressCard(
-                      value: progress,
-                      color: _loan.isSettled
-                          ? NexoTones.income(context)
-                          : cs.primary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // Loan Metadata Stats Grid
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side:
-                    BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-              ),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                            child: _DetailStat(
-                                'Principal', money(_loan.principal, cur))),
-                        Expanded(
-                          child: _DetailStat(
-                            'Juros ao ano',
-                            _loan.interestRate != null &&
-                                    _loan.interestRate! > 0
-                                ? '${_loan.interestRate}%'
-                                : '0%',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 16, thickness: 0.5),
-                    Row(
-                      children: [
-                        Expanded(
-                            child: _DetailStat(
-                                'Duração',
-                                l10n.loans_durationMonths(
-                                    _loan.durationMonths))),
-                        Expanded(
-                            child: _DetailStat('Total a pagar',
-                                money(_loan.totalPayable, cur))),
-                      ],
-                    ),
-                    if (_loan.accountId != null) ...[
-                      const Divider(height: 16, thickness: 0.5),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _DetailStat(
-                              'Conta vinculada',
-                              app.accountById(_loan.accountId!)?.name ??
-                                  'Conta excluída',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (_loan.notes.trim().isNotEmpty) ...[
-                      const Divider(height: 16, thickness: 0.5),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  l10n.loans_notes,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: cs.onSurface.withValues(alpha: 0.5),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _loan.notes,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // Payment History Header
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-            child: Row(
-              children: [
+                Text(_loan.isSettled ? l10n.loans_settled : 'Falta pagar',
+                    style: const TextStyle(color: NexoBrand.onInkMuted)),
+                const SizedBox(height: 4),
+                FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(money(remaining, cur),
+                        style: const TextStyle(
+                            fontFeatures: NexoTones.figures,
+                            fontSize: 34,
+                            fontWeight: FontWeight.w600))),
+                const SizedBox(height: 12),
+                NexoProgress(value: progress, height: 10),
+                const SizedBox(height: 8),
                 Text(
-                  l10n.loans_paymentHistory,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: cs.onSurface.withValues(alpha: 0.6),
+                    '${l10n.loans_paid}: ${money(totalPaid, cur)} · ${(progress * 100).toStringAsFixed(0)}%'),
+              ])),
+          const SizedBox(height: 12),
+          NexoCard(
+              child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                      child: _DetailStat(
+                          'Principal', money(_loan.principal, cur))),
+                  Expanded(
+                    child: _DetailStat(
+                      'Juros ao ano',
+                      _loan.interestRate != null && _loan.interestRate! > 0
+                          ? '${'${_loan.interestRate}'.replaceAll(RegExp(r'\.0$'), '').replaceAll('.', ',')}%'
+                          : '0%',
+                    ),
                   ),
+                ],
+              ),
+              const Divider(height: 16, thickness: 0.5),
+              Row(
+                children: [
+                  Expanded(
+                      child: _DetailStat('Duração',
+                          l10n.loans_durationMonths(_loan.durationMonths))),
+                  Expanded(
+                      child: _DetailStat(
+                          'Total a pagar', money(_loan.totalPayable, cur))),
+                ],
+              ),
+              if (_loan.accountId != null) ...[
+                const Divider(height: 16, thickness: 0.5),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _DetailStat(
+                        'Conta vinculada',
+                        app.accountById(_loan.accountId!)?.name ??
+                            'Conta excluída',
+                      ),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ),
-
-          // Payment History List
-          Expanded(
-            child: payments.isEmpty
-                ? Center(
-                    child: Text(
-                      l10n.loans_noPayments,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: cs.onSurface.withValues(alpha: 0.4),
+              if (_loan.notes.trim().isNotEmpty) ...[
+                const Divider(height: 16, thickness: 0.5),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.loans_notes,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _loan.notes,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
                       ),
                     ),
-                  )
-                : ListView.builder(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                    itemCount: payments.length,
-                    itemBuilder: (context, index) {
-                      final p = payments[index];
-                      final acc = p.accountId != null
-                          ? app.accountById(p.accountId!)
-                          : null;
+                  ],
+                ),
+              ],
+            ],
+          )),
+          const SizedBox(height: 20),
+          NexoSectionTitle(l10n.loans_paymentHistory),
+          const SizedBox(height: 8),
+          if (payments.isEmpty)
+            Text(l10n.loans_noPayments,
+                style: TextStyle(color: cs.onSurfaceVariant)),
+          for (final p in payments)
+            Builder(builder: (context) {
+              final acc =
+                  p.accountId != null ? app.accountById(p.accountId!) : null;
 
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        child: Dismissible(
-                          key: Key(p.id),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 20),
-                            decoration: BoxDecoration(
-                              color: NexoTones.expense(context),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child:
-                                const Icon(Icons.delete, color: Colors.white),
-                          ),
-                          confirmDismiss: (dir) async {
-                            return await showDialog<bool>(
-                              context: context,
-                              builder: (c) => AlertDialog(
-                                title: Text(l10n.loans_deletePayment),
-                                content: Text(l10n.loans_confirmDeletePayment),
-                                actions: [
-                                  TextButton(
-                                      onPressed: () => Navigator.pop(c, false),
-                                      child: Text(l10n.shared_widgets_cancel)),
-                                  TextButton(
-                                    style: TextButton.styleFrom(
-                                        foregroundColor:
-                                            NexoTones.expense(context)),
-                                    onPressed: () => Navigator.pop(c, true),
-                                    child: Text(l10n.shared_widgets_delete_),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                          onDismissed: (dir) async {
-                            final undo =
-                                await app.deleteLoanPaymentWithUndo(p.id);
-                            if (context.mounted) {
-                              showAppSnackbar(
-                                context,
-                                'Pagamento excluído',
-                                onUndo: undo,
-                              );
-                            }
-                          },
-                          child: ListTile(
-                            leading: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: cs.primary.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(Icons.payment,
-                                  color: cs.primary, size: 18),
-                            ),
-                            title: Text(
-                              money(p.amount, p.currency),
-                              style: TextStyle(
-                                  fontFeatures: NexoTones.figures,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14),
-                            ),
-                            subtitle: Text(
-                              [
-                                df.format(p.date),
-                                if (acc != null) acc.name,
-                                if (p.notes.trim().isNotEmpty) p.notes
-                              ].join('  ·  '),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: cs.onSurface.withValues(alpha: 0.5),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+              return Card(
+                margin: const EdgeInsets.only(bottom: 6),
+                child: Dismissible(
+                  key: Key(p.id),
+                  direction: DismissDirection.endToStart,
+                  background: Container(
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 20),
+                    decoration: BoxDecoration(
+                      color: NexoTones.expense(context),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.delete, color: Colors.white),
                   ),
-          ),
+                  confirmDismiss: (dir) async {
+                    return await showDialog<bool>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        title: Text(l10n.loans_deletePayment),
+                        content: Text(l10n.loans_confirmDeletePayment),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(c, false),
+                              child: Text(l10n.shared_widgets_cancel)),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                                foregroundColor: NexoTones.expense(context)),
+                            onPressed: () => Navigator.pop(c, true),
+                            child: Text(l10n.shared_widgets_delete_),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                  onDismissed: (dir) async {
+                    final undo = await app.deleteLoanPaymentWithUndo(p.id);
+                    if (context.mounted) {
+                      showAppSnackbar(
+                        context,
+                        'Pagamento excluído',
+                        onUndo: undo,
+                      );
+                    }
+                  },
+                  child: ListTile(
+                    leading: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: cs.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(Icons.payment, color: cs.primary, size: 18),
+                    ),
+                    title: Text(
+                      money(p.amount, p.currency),
+                      style: TextStyle(
+                          fontFeatures: NexoTones.figures,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14),
+                    ),
+                    subtitle: Text(
+                      [
+                        df.format(p.date),
+                        if (acc != null) acc.name,
+                        if (p.notes.trim().isNotEmpty) p.notes
+                      ].join('  ·  '),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
         ],
       ),
       floatingActionButton: !_loan.isSettled
@@ -436,7 +321,7 @@ class _DetailStat extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: cs.onSurface.withValues(alpha: 0.5),
+            color: cs.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: 2),
@@ -481,11 +366,7 @@ class _LogPaymentSheetState extends State<_LogPaymentSheet> {
 
     final accountsList = app.accounts.where((a) => !a.isGold).toList();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+    return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + viewInsets.bottom),
       child: Form(
         key: _formKey,
@@ -502,7 +383,7 @@ class _LogPaymentSheetState extends State<_LogPaymentSheet> {
 
               // Amount Form Field
               TextFormField(
-                initialValue: _amount.toStringAsFixed(2),
+                initialValue: _amount.toStringAsFixed(2).replaceAll('.', ','),
                 decoration: InputDecoration(
                   labelText: l10n.loans_amount,
                   suffixText: widget.loan.currency,

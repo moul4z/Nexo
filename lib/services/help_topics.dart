@@ -75,6 +75,15 @@ const helpTopics = [
       'Em Sincronizar dispositivos → Claude → Conectar, o endereço gerado funciona em qualquer cliente MCP. O diálogo mostra a receita de cada um. O endereço é a chave: para trocar, desconecte e gere outro.'),
   HelpTopic('Assistente', 'Como foi meu dia / minha semana?',
       'Pergunte ao assistente: ele resume entradas, saídas, compras no cartão, orçamentos estourados e próximos vencimentos, e avisa se os dados do banco de hoje ainda não chegaram. No app, o dia anterior aparece no Hoje e a semana em "Sua semana".'),
+  // ── Planejar ────────────────────────────────────────────────────────
+  HelpTopic('Planejar', 'Como decidir quanto guardar por mês?',
+      'Em "Dividir a sobra" o Nexo soma as recorrentes que entram, tira as que saem e o gasto do dia a dia, e mostra o que sobra. Você escolhe a % de cada objetivo; o resto fica livre. É uma previsão: nada é movido sozinho.'),
+  HelpTopic('Planejar', 'Como comparar à vista, parcelado e financiado?',
+      'Em "Comparar compra", informe o preço e as condições de cada proposta. O Nexo mostra a parcela, o total pago, o custo acima do preço e quanto sobra por mês. Os juros são os que você informar.'),
+  HelpTopic('Planejar', 'Como funciona o plano de aportes?',
+      'Você escolhe a % desejada de cada classe e quanto vai aportar. O aporte vai para o que está abaixo da meta, sem vender nada. É uma conta com as suas metas, não uma recomendação.'),
+  HelpTopic('Planejar', 'O que significa "conferida até" numa conta?',
+      'É o último dia em que o saldo do Nexo bateu com o do banco em "Conferir com o banco". Se você mudar algo antes desse dia, o app avisa para conferir de novo.'),
   // ── Dados e segurança ───────────────────────────────────────────────
   HelpTopic('Dados e segurança', 'Onde ficam meus dados?',
       'No aparelho, num banco local. Com a sincronização ligada, uma cópia fica no seu projeto Supabase, protegida por login e acesso por dono, sem criptografia de ponta a ponta (o assistente precisa ler). Backups e exportações são arquivos seus.'),

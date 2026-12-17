@@ -84,7 +84,7 @@ class LendedScreen extends StatelessWidget {
       body: Column(children: [
         if (app.lendedPeople.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: pagePadding(context, bottom: 4),
             child: NexoCard(
               child: Row(children: [
                 Expanded(
@@ -112,7 +112,7 @@ class LendedScreen extends StatelessWidget {
                     action: 'Adicionar pessoa',
                     onAction: () => _openPersonSheet(context))
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 100),
+                    padding: pagePadding(context, bottom: 100),
                     itemCount: people.length,
                     itemBuilder: (_, i) =>
                         _PersonCard(person: people[i], fmt: fmt),
@@ -156,7 +156,7 @@ class _PersonCard extends StatelessWidget {
         ? NexoTones.income(context)
         : balance < 0
             ? NexoTones.expense(context)
-            : cs.onSurface.withValues(alpha: 0.5);
+            : cs.onSurfaceVariant;
     final balLabel = balance > 0
         ? l10n.lended_owesYou
         : balance < 0
@@ -182,7 +182,9 @@ class _PersonCard extends StatelessWidget {
                   child: Text(
                 person.name.isNotEmpty ? person.name[0].toUpperCase() : '?',
                 style: TextStyle(
-                    fontWeight: FontWeight.w600, fontSize: 18, color: color),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 18,
+                    color: NexoTones.category(context, color)),
               )),
             ),
             const SizedBox(width: 12),
@@ -217,9 +219,7 @@ class _PersonCard extends StatelessWidget {
                     activeCount == 0
                         ? l10n.lended_noActiveRecords
                         : l10n.lended_activeRecords(activeCount),
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: cs.onSurface.withValues(alpha: 0.5)),
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
                 ])),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [

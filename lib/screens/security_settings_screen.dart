@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/nexo_tokens.dart';
 import 'package:flutter/services.dart';
 import '../services/nexo_security.dart';
 import '../services/platform_capabilities.dart';
@@ -115,7 +116,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(title: const Text('Segurança')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: pagePadding(context), children: [
         Text('Bloqueio do Nexo',
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
         Text(PlatformCapabilities.windows

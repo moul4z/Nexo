@@ -10,7 +10,9 @@ import '../investments/investment_models.dart';
 import '../investments/investment_repository.dart';
 import '../investments/investment_quotes.dart';
 import '../investments/foreign_quotes.dart';
+import '../models/models.dart' show SavingsGoal;
 import '../providers/app_provider.dart';
+import 'contribution_screen.dart';
 import '../theme/app_theme.dart';
 import '../utils/finance_input.dart';
 import '../widgets/analysis_widgets.dart';
@@ -200,13 +202,10 @@ class _InvestmentsScreenState extends State<InvestmentsScreen> {
                 onPressed: _create,
                 icon: const Icon(Icons.add)),
             IconButton(
-                tooltip: 'Importar negociações da B3',
-                onPressed: _importB3,
-                icon: const Icon(Icons.upload_file_outlined)),
-            IconButton(
-                tooltip: 'Configurar cotações',
-                onPressed: _settings,
-                icon: const Icon(Icons.settings_outlined)),
+                tooltip: 'Plano de aportes',
+                onPressed: () => Navigator.push(context,
+                    NexoRoute(builder: (_) => const ContributionScreen())),
+                icon: const Icon(Icons.track_changes_outlined)),
             IconButton(
                 tooltip: 'Atualizar cotações',
                 onPressed: _refreshing ? null : _quotes,
@@ -216,6 +215,17 @@ class _InvestmentsScreenState extends State<InvestmentsScreen> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.refresh)),
+            PopupMenuButton<VoidCallback>(
+                tooltip: 'Mais ações',
+                onSelected: (run) => run(),
+                itemBuilder: (_) => [
+                      PopupMenuItem(
+                          value: _importB3,
+                          child: const Text('Importar negociações da B3')),
+                      PopupMenuItem(
+                          value: _settings,
+                          child: const Text('Configurar cotações')),
+                    ]),
           ]),
       body: FutureBuilder<List<InvestmentPosition>>(
           future: _data,
@@ -1443,12 +1453,23 @@ class _YieldDraft {
                     .replaceAll(RegExp(r'\.0$'), '')
                     .replaceAll('.', ',')),
         maturity = y?.maturity,
-        taxFree = y?.taxFree ?? false,
+        tax = y == null
+            ? 'table'
+            : y.taxFree
+                ? 'free'
+                : y.taxPercent == null
+                    ? 'table'
+                    : 'single',
+        taxPercent = y?.taxPercent ?? 5,
         dailyLiquidity = y?.dailyLiquidity ?? true;
   String? index;
   final TextEditingController rate;
   DateTime? maturity;
-  bool taxFree, dailyLiquidity;
+
+  /// 'table' (by age), 'free' or 'single' ([taxPercent]).
+  String tax;
+  final double taxPercent;
+  bool dailyLiquidity;
 
   /// Null without an index; throws when the rate does not make sense.
   FixedYield? build() {
@@ -1457,7 +1478,8 @@ class _YieldDraft {
         index: index!,
         rate: double.tryParse(rate.text.trim().replaceAll(',', '.')) ?? 0,
         maturity: maturity,
-        taxFree: taxFree,
+        taxFree: tax == 'free',
+        taxPercent: tax == 'single' ? taxPercent : null,
         dailyLiquidity: dailyLiquidity);
     y.validate();
     return y;
@@ -1498,13 +1520,27 @@ class _YieldFields extends StatelessWidget {
               decoration: InputDecoration(
                   labelText: FixedYield.indexes[draft.index],
                   helperText: draft.index == 'pre' ? 'Ex.: 13,5' : 'Ex.: 102')),
-          SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Isento de imposto'),
-              subtitle: const Text('LCI, LCA, CRI e CRA'),
-              value: draft.taxFree,
+          DropdownButtonFormField<String>(
+              initialValue: draft.tax,
+              isExpanded: true,
+              decoration: InputDecoration(
+                  labelText: 'Imposto de renda',
+                  helperMaxLines: 3,
+                  helperText: draft.tax == 'single'
+                      ? 'Para LCI, LCA, CRI e CRA emitidas a partir de 2027, se a lei aprovada em 12/2026 for sancionada.'
+                      : null),
+              items: [
+                const DropdownMenuItem(
+                    value: 'table', child: Text('Pelo prazo: 22,5% a 15%')),
+                const DropdownMenuItem(
+                    value: 'free', child: Text('Isento (LCI, LCA, CRI, CRA)')),
+                DropdownMenuItem(
+                    value: 'single',
+                    child: Text(
+                        'Único de ${'${draft.taxPercent}'.replaceAll(RegExp(r'\.0$'), '').replaceAll('.', ',')}%')),
+              ],
               onChanged: (v) {
-                draft.taxFree = v;
+                draft.tax = v!;
                 onChanged();
               }),
           SwitchListTile.adaptive(
@@ -2455,6 +2491,10 @@ class _EditAssetDialogState extends State<_EditAssetDialog> {
   late final _broker =
       TextEditingController(text: widget.investment.institution);
   late final _earns = _YieldDraft(widget.investment.earns);
+  late String? _goal = context
+      .read<AppProvider>()
+      .settings
+      .goalInvestments[widget.investment.id] as String?;
   String? _error;
   bool _saving = false;
 
@@ -2467,6 +2507,12 @@ class _EditAssetDialogState extends State<_EditAssetDialog> {
     super.dispose();
   }
 
+  List<SavingsGoal> get _goals => context
+      .read<AppProvider>()
+      .savingsGoals
+      .where((g) => !g.isCompleted || g.id == _goal)
+      .toList();
+
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
@@ -2477,6 +2523,15 @@ class _EditAssetDialogState extends State<_EditAssetDialog> {
           institution: _broker.text,
           earns: earns,
           clearEarns: earns == null && widget.investment.earns != null);
+      if (!mounted) return;
+      final app = context.read<AppProvider>();
+      final links = {...app.settings.goalInvestments};
+      if (links[widget.investment.id] != _goal) {
+        _goal == null
+            ? links.remove(widget.investment.id)
+            : links[widget.investment.id] = _goal;
+        await app.updateSetting('goalInvestments', links);
+      }
       if (earns != null) {
         try {
           await FixedIncomeRefresh.run();
@@ -2516,6 +2571,23 @@ class _EditAssetDialogState extends State<_EditAssetDialog> {
             if (widget.investment.assetClass == 'Renda fixa' &&
                 !widget.investment.foreign)
               _YieldFields(draft: _earns, onChanged: () => setState(() {})),
+            if (_goals.isNotEmpty)
+              DropdownButtonFormField<String?>(
+                  isExpanded: true,
+                  initialValue: _goals.any((g) => g.id == _goal) ? _goal : null,
+                  decoration: const InputDecoration(
+                      labelText: 'Conta para o objetivo',
+                      helperText:
+                          'O valor investido entra no progresso do objetivo.',
+                      helperMaxLines: 2),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Nenhum')),
+                    for (final g in _goals)
+                      DropdownMenuItem(
+                          value: g.id,
+                          child: Text(g.name, overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (v) => _goal = v),
             if (_error != null)
               Padding(
                   padding: const EdgeInsets.only(top: 8),
