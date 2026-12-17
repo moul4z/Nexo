@@ -260,8 +260,8 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
                 await ClaudeQueue.setNotifies(v);
                 if (mounted) setState(() => _claude = v);
               }),
-              _pref('weekly', 'Fechamento semanal',
-                  'Domingo às ${prefs!['weeklyTime'] ?? '22:00'}. Abre o "Mês em revisão".'),
+              _pref('weekly', 'Resumo da semana',
+                  'Domingo às ${prefs!['weeklyTime'] ?? '22:00'}. Diz o que pede atenção e abre o Panorama.'),
               if (prefs!['weekly'] == true)
                 Align(
                     alignment: Alignment.centerLeft,

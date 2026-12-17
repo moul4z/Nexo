@@ -1082,6 +1082,24 @@ await test('compare_purchase: installment, total and cost of each way to pay', a
   await assert.rejects(pact(q, 'compare_purchase', { price: 100, options: [{ kind: 'cash', months: 10 }] }), /não vale/);
 });
 
+await test('find_savings and the new parts of get_overview: shared case', async () => {
+  const { findSavings } = await import('../supabase/functions/nexo-mcp/savings.ts');
+  const d = JSON.parse(await readFile(new URL('../test/fixtures/savings_cases.json', import.meta.url), 'utf8'));
+  const r = findSavings({ ...everything, accounts: [{ id: 'a', currency: 'BRL' }], recurring: d.recurring, transactions: d.transactions, metadata: d.metadata }, d.today);
+  assert.deepEqual({
+    fixed: r.fixed.map((f) => [f.recurring.id, f.monthly, f.yearly]), fees: r.fees,
+    rising: r.rising.map((c) => [c.category_id, c.now, c.usual]), conversion: r.conversion.map((c) => [c.recurring.id, c.monthly]),
+  }, d.expected);
+  const q = queue();
+  const l = { ...everything, recurring: d.recurring.slice(0, 1).map((x) => ({ ...x, account_id: everything.accounts[0].id })),
+    goals: [{ id: 'g', name: 'Reserva de emergência', target_amount: 600, current_amount: 250, is_completed: 0 }] };
+  const o = await act(q, 'get_overview', {}, l);
+  assert.deepEqual([o.emergency_fund.months_covered, o.debts.loans[0].left, o.to_receive_from_people, o.wishes.total], [2.5, 1100, 50, 1]);
+  const s = await act(q, 'find_savings', {}, l);
+  assert.deepEqual([s.fixed_per_month, s.fixed_per_year, s.fixed[0].name], [100, 1200, 'Internet Exemplo']);
+  assert.equal(q.items.length, 0);
+});
+
 const { readWish, decodeWish, wishTotal } = await import('../supabase/functions/nexo-mcp/wish.ts');
 await test('wishlist research: shared cases, prices recorded and refused', async () => {
   const { minBuildFor } = await import('../supabase/functions/nexo-mcp/queue.ts');

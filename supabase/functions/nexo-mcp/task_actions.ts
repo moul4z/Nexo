@@ -9,6 +9,8 @@ import { recurringMonth } from "./recurring.ts";
 import { sharedSettings } from "./settings.ts";
 import { classValues, contributionSplit, goalInvested } from "./portfolio.ts";
 import type { ActionDeps } from "./actions.ts";
+import { feeKinds, findSavings } from "./savings.ts";
+import { decodeWish, readWish, wishTotal } from "./wish.ts";
 
 type Args = Record<string, unknown>;
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
@@ -33,14 +35,15 @@ function cardDays(l: Ledger, id: string, today: string) {
   };
 }
 
-export const readOnlyTask = new Set(["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue", "plan_contribution"]);
+export const readOnlyTask = new Set(["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue", "plan_contribution", "find_savings"]);
 
 export const taskActions: (ToolDefinition & { destructive?: boolean })[] = [
   {
     name: "get_overview", title: "Panorama",
     description:
       "Tudo o que importa agora, numa chamada: saldo de cada conta, quanto falta pagar em cada cartão, o mês das recorrentes " +
-      "(entra, sai, sobra), o que vence nos próximos 7 dias, o menor saldo previsto nos próximos 30 dias, objetivos, data dos " +
+      "(entra, sai, sobra), o que vence nos próximos 7 dias, o menor saldo previsto nos próximos 30 dias, objetivos, reserva de " +
+      "emergência em meses, dívidas, dinheiro a receber, desejos no alvo ou com prazo perto, juros e tarifas pagos, data dos " +
       "dados do banco e pedidos na fila. Em cada cartão, limit_left, quando vence uma compra feita hoje e a partir de que dia ela cai na " +
       "próxima fatura: serve para escolher o cartão. Use no começo da conversa, no lugar de várias leituras.",
     inputSchema: obj({}),
@@ -83,6 +86,14 @@ export const taskActions: (ToolDefinition & { destructive?: boolean })[] = [
       "comprando, sem vender. É conta com as metas dela, não recomendação: não indique ativo. Sem metas, pergunte as % e grave com " +
       "set_setting. Não grava nada.",
     inputSchema: obj({ amount: { ...positive, description: "Quanto vai investir, em reais" } }, ["amount"]),
+  },
+  {
+    name: "find_savings", title: "Onde economizar",
+    description:
+      "Onde o dinheiro sai e poderia sair menos: contas fixas e assinaturas da maior para a menor (por mês e por ano, só a parte da " +
+      "pessoa e com IOF), juros, IOF, tarifas e seguros do banco em 12 meses, categorias acima do costume (30 dias contra a média dos 90 " +
+      "anteriores) e quanto custa converter o salário em outra moeda. Só números: aponte repetidas e sem uso e pergunte antes de encerrar.",
+    inputSchema: obj({}),
   },
   {
     name: "compare_purchase", title: "Comparar formas de comprar",
@@ -191,6 +202,42 @@ export function leftoverView(l: Ledger, today: string) {
   };
 }
 
+/// The parts of the money get_overview did not have: the emergency fund in
+/// months, debts, money to receive, wishes and bank charges. `Panorama` in
+/// the app shows the same.
+function moneyParts(l: Ledger, today: string) {
+  const main = (r: Record<string, unknown>) => (text(r.currency) || l.mainCurrency) === l.mainCurrency;
+  const plan = sharedSettings(l).emergencyPlan as { goal_id?: string; food_minimum?: number } | undefined;
+  const reserve = (l.goals ?? []).find((g) => g.id === plan?.goal_id) ??
+    (l.goals ?? []).find((g) => /reserva|emerg[eê]ncia/i.test(text(g.name)));
+  const s = findSavings(l, today);
+  const paid = new Map<string, number>();
+  for (const p of l.loanPayments ?? []) paid.set(text(p.loan_id), (paid.get(text(p.loan_id)) ?? 0) + cents(num(p.amount)));
+  const loans = (l.loans ?? []).filter((x) => x.is_settled !== 1 && main(x)).map((x) => ({
+    id: text(x.id), name: text(x.name), left: Math.max(0, cents(num(x.principal)) - (paid.get(text(x.id)) ?? 0)),
+  })).filter((x) => x.left > 0);
+  const open = (l.lended ?? []).filter((x) => x.is_settled !== 1);
+  const people = (type: string) => open.filter((x) => (text(x.type) === "borrowed") === (type === "borrowed"))
+    .reduce((v, x) => v + cents(num(x.amount)), 0);
+  const cost = s.fixed.reduce((v, f) => v + f.monthly, 0) + cents(num(plan?.food_minimum));
+  const saved = reserve ? cents(num(reserve.current_amount)) + goalInvested(l, text(reserve.id)) : 0;
+  const wishes = (l.wishlist ?? []).filter((w) => w.is_purchased !== 1).map((w) => {
+    const r = readWish(decodeWish(w.research_json), cents(num(w.target_price)), today);
+    return { id: text(w.id), name: text(w.name), state: r.state, best_now: r.best && money(wishTotal(r.best)), days_left: r.days_left };
+  });
+  return {
+    emergency_fund: reserve
+      ? { goal_id: text(reserve.id), saved: money(saved), target: money(cents(num(reserve.target_amount))), fixed_cost_per_month: money(cost),
+        months_covered: cost > 0 ? Math.round(saved / cost * 10) / 10 : null }
+      : null,
+    debts: { loans: loans.map((x) => ({ ...x, left: money(x.left) })), owed_to_people: money(people("borrowed")),
+      note: loans.length ? "left não soma juros futuros (get_loans)." : "Só o que está cadastrado no Nexo." },
+    to_receive_from_people: money(people("lent")),
+    wishes: { total: wishes.length, attention: wishes.filter((w) => w.state === "target" || (w.days_left !== undefined && w.days_left <= 7)) },
+    bank_charges_last_12_months: money(Object.values(s.fees).reduce((v, c) => v + c, 0)),
+  };
+}
+
 /// What one way to pay costs, in cents: PurchaseCost.of in the app;
 /// test/fixtures/purchase_cases.json pins both.
 export function optionCost(price: number, o: { kind: string; down?: number; months?: number; rate?: number; sac?: boolean; total?: number; adminFee?: number }) {
@@ -247,10 +294,36 @@ export async function callTaskAction(name: string, args: Args, l: Ledger, today:
           invested: goalInvested(l, text(g.id)) ? money(goalInvested(l, text(g.id))) : undefined,
         })),
         leftover_plan: leftoverView(l, today),
+        ...moneyParts(l, today),
         bank_data: await freshness(),
         queue: q ? { pending: q.pending, waiting_for_app_update: Number(q.waiting_for_update ?? 0) > 0 || undefined } : undefined,
         note: "next_30_days usa recorrentes, pendentes e faturas, sem o gasto do dia a dia (get_cash_projection com daily_spending inclui). " +
           "Recorrente prevista não é dinheiro em conta.",
+      };
+    }
+    case "find_savings": {
+      only(args, []);
+      const s = findSavings(l, today);
+      const name = (id: unknown, rows: typeof l.categories) => text(rows.find((c) => c.id === id)?.name);
+      const total = s.fixed.reduce((v, f) => v + f.monthly, 0);
+      return {
+        fixed_per_month: money(total), fixed_per_year: money(total * 12),
+        fixed: s.fixed.map((f) => ({
+          recurring_id: text(f.recurring.id), name: text(f.recurring.name), per_month: money(f.monthly), per_year: money(f.yearly),
+          category: name(f.recurring.category_id, l.categories) || undefined,
+        })),
+        bank_charges_last_12_months: {
+          total: money(Object.values(s.fees).reduce((v, c) => v + c, 0)),
+          by_kind: Object.entries(s.fees).map(([k, v]) => ({ kind: feeKinds[k], amount: money(v) })),
+        },
+        above_usual: s.rising.map((r) => ({
+          category_id: r.category_id, category: name(r.category_id, l.categories) || "Sem categoria",
+          last_30_days: money(r.now), usual: money(r.usual), extra: money(r.now - r.usual),
+        })),
+        currency_conversion: s.conversion.map((c) => ({
+          recurring_id: text(c.recurring.id), name: text(c.recurring.name), cost_per_month: money(c.monthly), cost_per_year: money(c.monthly * 12),
+        })),
+        note: "Parcelas não entram em fixed: terminam sozinhas. O custo da conversão usa a cotação e a taxa digitadas na recorrente.",
       };
     }
     case "get_yearly_revenue": {

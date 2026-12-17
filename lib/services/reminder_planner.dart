@@ -104,6 +104,7 @@ class ReminderPlanner {
       {ReminderStyle style = const ReminderStyle(),
       Map<String, RecurringPayment> recurring = const {},
       Shortfall? shortfall,
+      List<String> weekPoints = const [],
       List<ReminderPlan> extra = const []}) {
     final plans = <ReminderPlan>[];
     final limit = now.add(_horizon);
@@ -171,7 +172,7 @@ class ReminderPlanner {
     plans.addAll(extra.where((p) => fits(p.at)));
     return [
       ...gather(plans),
-      if (prefs['weekly'] == true) ...weekly(prefs, now),
+      if (prefs['weekly'] == true) ...weekly(prefs, now, points: weekPoints),
     ]..sort((a, b) => a.at.compareTo(b.at));
   }
 
@@ -394,8 +395,6 @@ class ReminderPlanner {
     ];
   }
 
-  /// Weekly closing: the next Sundays at the chosen time (22:00 default).
-  /// The text carries no amount; the review is computed on tap, locally.
   /// The last days to buy something with a deadline.
   static List<ReminderPlan> wishes(
           List<WishlistItem> wishlist, ReminderStyle style) =>
@@ -417,7 +416,11 @@ class ReminderPlanner {
                   route: 'wishlist')
       ];
 
-  static List<ReminderPlan> weekly(Map<String, dynamic> prefs, DateTime now) {
+  /// The summary of the week: the next Sundays at the chosen time (22:00
+  /// default). [points] is what asks for attention today; it only goes in
+  /// the next notice, because the others are scheduled again before then.
+  static List<ReminderPlan> weekly(Map<String, dynamic> prefs, DateTime now,
+      {List<String> points = const []}) {
     final time = '${prefs['weeklyTime'] ?? '22:00'}'.split(':');
     final hour = (int.tryParse(time.first) ?? 22).clamp(0, 23);
     final minute =
@@ -432,8 +435,10 @@ class ReminderPlanner {
       if (at.isAfter(now)) {
         plans.add(ReminderPlan(
             'weekly:${at.toIso8601String()}',
-            'Fechamento da semana',
-            'Toque para ver a revisão dos últimos 7 dias.',
+            'Resumo da semana',
+            plans.isEmpty && points.isNotEmpty
+                ? noticeLines(points)
+                : 'Toque para ver como está cada parte do seu dinheiro.',
             at,
             route: weeklyReviewRoute));
       }

@@ -41,7 +41,7 @@ export const yieldField = {
     tax_free: { type: "boolean", description: "Isento de imposto de renda" },
     tax_percent: {
       type: "number", minimum: 0, maximum: 100,
-      description: "Alíquota única no lugar da tabela por prazo. O Congresso aprovou 5% para LCI, LCA, CRI e CRA emitidas a partir de 2027 (em 16/12/2026 faltava a sanção): confirme a regra do papel antes de usar",
+      description: "Alíquota única no lugar da tabela por prazo. 5% para LCI, LCA, CRI, CRA e LIG emitidas a partir de 2027 (Lei 15.588/2026); as emitidas até 31/12/2026 seguem isentas (tax_free)",
     },
     daily_liquidity: { type: "boolean", description: "Resgate a qualquer dia (padrão true)" },
   },

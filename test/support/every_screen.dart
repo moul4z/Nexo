@@ -43,6 +43,8 @@ import 'package:nexo/screens/statement_import_screen.dart';
 import 'package:nexo/screens/sync_settings_screen.dart';
 import 'package:nexo/screens/transaction_search_screen.dart';
 import 'package:nexo/screens/transfer_screen.dart';
+import 'package:nexo/screens/panorama_screen.dart';
+import 'package:nexo/screens/savings_screen.dart';
 import 'package:nexo/screens/wishlist_screen.dart';
 import 'package:nexo/theme/app_theme.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -98,6 +100,8 @@ Map<String, Widget Function(AppProvider)> get everyScreen => {
       'emprestimo': (a) => LoanDetailScreen(loan: a.loans.first),
       'bens': (_) => const AssetsScreen(),
       'desejos': (_) => const WishlistScreen(),
+      'panorama': (_) => const PanoramaScreen(),
+      'economizar': (_) => const SavingsScreen(),
       'exportar': (_) => const FinanceExportScreen(),
       'importar': (_) => const StatementImportScreen(),
       'backup': (_) => const BackupScreen(),

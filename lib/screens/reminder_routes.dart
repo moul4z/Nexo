@@ -12,7 +12,7 @@ import 'card_invoice_screen.dart';
 import 'investments_screen.dart';
 import 'lended_screen.dart';
 import 'loans_screen.dart';
-import 'month_review_screen.dart';
+import 'panorama_screen.dart';
 import 'notification_inbox_screen.dart';
 import 'sync_settings_screen.dart';
 import 'wishlist_screen.dart';
@@ -42,7 +42,7 @@ Widget? reminderScreen(String route, AppProvider app) {
   }
   switch (route) {
     case weeklyReviewRoute:
-      return const MonthReviewScreen();
+      return const PanoramaScreen();
     case 'agenda':
       return const AgendaScreen();
     case 'budget':

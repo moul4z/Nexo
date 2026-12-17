@@ -1534,7 +1534,7 @@ class _YieldFields extends StatelessWidget {
                   labelText: 'Imposto de renda',
                   helperMaxLines: 3,
                   helperText: draft.tax == 'single'
-                      ? 'Para LCI, LCA, CRI e CRA emitidas a partir de 2027, se a lei aprovada em 12/2026 for sancionada.'
+                      ? 'Para LCI, LCA, CRI e CRA emitidas a partir de 2027 (Lei 15.588/2026). As emitidas até 31/12/2026 seguem isentas.'
                       : null),
               items: [
                 const DropdownMenuItem(

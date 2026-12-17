@@ -1,0 +1,343 @@
+{
+ "comment": "Onde economizar, em centavos. test/savings_finder_test.dart e tool/test_nexo_mcp.mjs leem o mesmo caso. Valores fictícios.",
+ "today": "2026-12-17",
+ "recurring": [
+  {
+   "id": "r1",
+   "name": "Internet Exemplo",
+   "account_id": "a",
+   "category_id": "c1",
+   "amount": 100.0,
+   "payment_type": "expense",
+   "freq_val": 1,
+   "freq_unit": "months",
+   "start_date": "2026-01-05T00:00:00.000",
+   "next_date": "2027-01-05T00:00:00.000",
+   "end_date": null,
+   "paid_payments": 11,
+   "recurring_type": "subscription"
+  },
+  {
+   "id": "r2",
+   "name": "Seguro anual",
+   "account_id": "a",
+   "category_id": "c1",
+   "amount": 1200.0,
+   "payment_type": "expense",
+   "freq_val": 1,
+   "freq_unit": "years",
+   "start_date": "2026-01-05T00:00:00.000",
+   "next_date": "2027-01-05T00:00:00.000",
+   "end_date": null,
+   "paid_payments": 11,
+   "recurring_type": "subscription"
+  },
+  {
+   "id": "r3",
+   "name": "Música em família",
+   "account_id": "a",
+   "category_id": "c1",
+   "amount": 30.0,
+   "payment_type": "expense",
+   "freq_val": 1,
+   "freq_unit": "months",
+   "start_date": "2026-01-05T00:00:00.000",
+   "next_date": "2027-01-05T00:00:00.000",
+   "end_date": null,
+   "paid_payments": 11,
+   "recurring_type": "subscription",
+   "split_json": "[\"Pessoa Um\",\"Pessoa Dois\"]"
+  },
+  {
+   "id": "r4",
+   "name": "Serviço no exterior",
+   "account_id": "a",
+   "category_id": "c1",
+   "amount": 50.0,
+   "payment_type": "expense",
+   "freq_val": 1,
+   "freq_unit": "months",
+   "start_date": "2026-01-05T00:00:00.000",
+   "next_date": "2027-01-05T00:00:00.000",
+   "end_date": null,
+   "paid_payments": 11,
+   "recurring_type": "subscription",
+   "iof_percent": 3.5
+  },
+  {
+   "id": "r5",
+   "name": "Celular parcelado",
+   "account_id": "a",
+   "category_id": "c1",
+   "amount": 200.0,
+   "payment_type": "expense",
+   "freq_val": 1,
+   "freq_unit": "months",
+   "start_date": "2026-01-05T00:00:00.000",
+   "next_date": "2027-01-05T00:00:00.000",
+   "end_date": null,
+   "paid_payments": 11,
+   "recurring_type": "installment"
+  },
+  {
+   "id": "r6",
+   "name": "Assinatura encerrada",
+   "account_id": "a",
+   "category_id": "c1",
+   "amount": 80.0,
+   "payment_type": "expense",
+   "freq_val": 1,
+   "freq_unit": "months",
+   "start_date": "2026-01-05T00:00:00.000",
+   "next_date": "2027-01-05T00:00:00.000",
+   "end_date": "2026-10-05T00:00:00.000",
+   "paid_payments": 11,
+   "recurring_type": "subscription"
+  },
+  {
+   "id": "r7",
+   "name": "Feira",
+   "account_id": "a",
+   "category_id": "c1",
+   "amount": 40.0,
+   "payment_type": "expense",
+   "freq_val": 1,
+   "freq_unit": "weeks",
+   "start_date": "2026-01-05T00:00:00.000",
+   "next_date": "2027-01-05T00:00:00.000",
+   "end_date": null,
+   "paid_payments": 11,
+   "recurring_type": "subscription"
+  },
+  {
+   "id": "r8",
+   "name": "Salário",
+   "account_id": "a",
+   "category_id": "c1",
+   "amount": 5000.0,
+   "payment_type": "income",
+   "freq_val": 1,
+   "freq_unit": "months",
+   "start_date": "2026-01-05T00:00:00.000",
+   "next_date": "2027-01-05T00:00:00.000",
+   "end_date": null,
+   "paid_payments": 11,
+   "recurring_type": "subscription",
+   "foreign_json": "{\"currency\": \"USD\", \"amount\": 1000, \"rate\": 5, \"fee\": 0.1, \"fee_kind\": \"per_unit\", \"then_fee\": 0.5, \"then_at\": 3}"
+  }
+ ],
+ "transactions": [
+  {
+   "id": "t1",
+   "type": "expense",
+   "amount": 12.5,
+   "description": "IOF compra internacional",
+   "account_id": "a",
+   "category_id": "c1",
+   "currency": "BRL",
+   "date": "2026-12-10T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t2",
+   "type": "expense",
+   "amount": 30,
+   "description": "Juros de mora",
+   "account_id": "a",
+   "category_id": "c1",
+   "currency": "BRL",
+   "date": "2026-03-10T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t3",
+   "type": "expense",
+   "amount": 20,
+   "description": "Tarifa pacote",
+   "account_id": "a",
+   "category_id": "c1",
+   "currency": "BRL",
+   "date": "2025-12-18T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t4",
+   "type": "expense",
+   "amount": 999,
+   "description": "Tarifa antiga",
+   "account_id": "a",
+   "category_id": "c1",
+   "currency": "BRL",
+   "date": "2025-12-17T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t5",
+   "type": "expense",
+   "amount": 15,
+   "description": "Seguro cartão",
+   "account_id": "a",
+   "category_id": "c1",
+   "currency": "BRL",
+   "date": "2026-12-11T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t6",
+   "type": "expense",
+   "amount": 600,
+   "description": "Mercado Exemplo",
+   "account_id": "a",
+   "category_id": "c2",
+   "currency": "BRL",
+   "date": "2026-12-01T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t7",
+   "type": "expense",
+   "amount": 400,
+   "description": "Mercado Exemplo",
+   "account_id": "a",
+   "category_id": "c2",
+   "currency": "BRL",
+   "date": "2026-10-20T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t8",
+   "type": "expense",
+   "amount": 500,
+   "description": "Mercado Exemplo",
+   "account_id": "a",
+   "category_id": "c2",
+   "currency": "BRL",
+   "date": "2026-09-20T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t9",
+   "type": "expense",
+   "amount": 900,
+   "description": "Conserto",
+   "account_id": "a",
+   "category_id": "c2",
+   "currency": "BRL",
+   "date": "2026-12-05T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t10",
+   "type": "expense",
+   "amount": 110,
+   "description": "Farmácia Exemplo",
+   "account_id": "a",
+   "category_id": "c3",
+   "currency": "BRL",
+   "date": "2026-12-05T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t11",
+   "type": "expense",
+   "amount": 300,
+   "description": "Farmácia Exemplo",
+   "account_id": "a",
+   "category_id": "c3",
+   "currency": "BRL",
+   "date": "2026-10-05T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t12",
+   "type": "expense",
+   "amount": 110,
+   "description": "Novidade",
+   "account_id": "a",
+   "category_id": "c4",
+   "currency": "BRL",
+   "date": "2026-12-05T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t13",
+   "type": "expense",
+   "amount": 700,
+   "description": "Transferência",
+   "account_id": "a",
+   "category_id": "c2",
+   "currency": "BRL",
+   "date": "2026-12-05T12:00:00.000",
+   "note": ""
+  },
+  {
+   "id": "t14",
+   "type": "expense",
+   "amount": 5000,
+   "description": "Amanhã",
+   "account_id": "a",
+   "category_id": "c2",
+   "currency": "BRL",
+   "date": "2026-12-18T12:00:00.000",
+   "note": ""
+  }
+ ],
+ "metadata": [
+  {
+   "transaction_id": "t9",
+   "expense_class": "extraordinary"
+  },
+  {
+   "transaction_id": "t13",
+   "exclude_from_spending": 1
+  }
+ ],
+ "expected": {
+  "fixed": [
+   [
+    "r7",
+    17333,
+    207996
+   ],
+   [
+    "r1",
+    10000,
+    120000
+   ],
+   [
+    "r2",
+    10000,
+    120000
+   ],
+   [
+    "r4",
+    5175,
+    62100
+   ],
+   [
+    "r3",
+    1000,
+    12000
+   ]
+  ],
+  "fees": {
+   "iof": 1250,
+   "interest": 3000,
+   "bank": 2000,
+   "other": 1500
+  },
+  "rising": [
+   [
+    "c2",
+    60000,
+    30000
+   ]
+  ],
+  "conversion": [
+   [
+    "r8",
+    50000
+   ]
+  ]
+ }
+}

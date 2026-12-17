@@ -28,6 +28,8 @@ import '../screens/security_settings_screen.dart';
 import '../screens/simulate_screen.dart';
 import '../screens/sync_settings_screen.dart';
 import '../screens/transfer_screen.dart';
+import '../screens/panorama_screen.dart';
+import '../screens/savings_screen.dart';
 import '../screens/wishlist_screen.dart';
 import '../services/category_memory.dart';
 import '../services/text_entry.dart';
@@ -285,6 +287,14 @@ List<CommandEntry> paletteEntries(AppProvider app, String query) {
         title: 'Bens e patrimônio',
         icon: Icons.inventory_2_outlined,
         run: (h) => h.push(const AssetsScreen())),
+    CommandEntry(
+        title: 'Panorama',
+        icon: Icons.dashboard_outlined,
+        run: (h) => h.push(const PanoramaScreen())),
+    CommandEntry(
+        title: 'Onde economizar',
+        icon: Icons.savings_outlined,
+        run: (h) => h.push(const SavingsScreen())),
     CommandEntry(
         title: 'Lista de desejos',
         icon: Icons.star_outline_rounded,

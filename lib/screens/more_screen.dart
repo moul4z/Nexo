@@ -23,6 +23,8 @@ import 'sync_settings_screen.dart';
 import 'wishlist_screen.dart';
 
 import 'agenda_screen.dart';
+import 'panorama_screen.dart';
+import 'savings_screen.dart';
 import 'notification_inbox_screen.dart';
 import 'accounts_screen.dart';
 import 'month_review_screen.dart';
@@ -42,6 +44,16 @@ class MoreScreen extends StatelessWidget {
     final loansLen = app.loans.where((l) => !l.isSettled).length;
 
     final items = <_Item>[
+      const _Item(
+          icon: Icons.dashboard_outlined,
+          label: 'Panorama',
+          sub: 'Todo o seu dinheiro, parte por parte, e o que pede atenção',
+          screen: PanoramaScreen()),
+      const _Item(
+          icon: Icons.savings_outlined,
+          label: 'Onde economizar',
+          sub: 'Contas fixas por ano, juros, tarifas e gastos acima do costume',
+          screen: SavingsScreen()),
       const _Item(
           icon: Icons.repeat,
           label: 'Recorrentes e assinaturas',
@@ -184,12 +196,14 @@ class MoreScreen extends StatelessWidget {
       body: Builder(builder: (context) {
         const groups = <String, List<String>>{
           'Planejar e acompanhar': [
+            'Panorama',
             'Contas e cartões',
             'Recorrentes e assinaturas',
             'Para revisar',
             'Conferir com o banco',
             'Agenda financeira',
             'Análises',
+            'Onde economizar',
             'Dividir a sobra',
             'Simular',
             'Comparar compra',

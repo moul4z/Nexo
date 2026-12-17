@@ -30,6 +30,7 @@ import '../widgets/shared_widgets.dart' show CategoryDot;
 import '../widgets/command_palette.dart';
 import 'accounts_screen.dart';
 import 'analysis_screen.dart';
+import 'panorama_screen.dart';
 import 'add_transaction_screen.dart';
 import 'agenda_screen.dart';
 import 'budget_screen.dart';
@@ -1315,6 +1316,11 @@ class _FinanceHomeScreenState extends State<FinanceHomeScreen>
                 clipBehavior: Clip.none,
                 child: Row(spacing: 8, children: [
                   for (final link in <(String, IconData, Widget)>[
+                    (
+                      'Panorama',
+                      Icons.dashboard_outlined,
+                      const PanoramaScreen()
+                    ),
                     (
                       'Análises',
                       Icons.bar_chart,

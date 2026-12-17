@@ -13,6 +13,7 @@ import '../theme/app_theme.dart';
 import 'budget_notices.dart';
 import 'card_limit_alerts.dart';
 import 'cash_forecast.dart';
+import 'panorama.dart';
 import 'reminder_planner.dart';
 
 export 'reminder_planner.dart';
@@ -204,6 +205,18 @@ class FinancialReminders {
         ];
       } catch (_) {} // No portfolio yet: nothing matures.
     }
+    var points = const <String>[];
+    if (prefs['weekly'] == true && style.names) {
+      try {
+        final panorama = await Panorama.load(app, now: clock, money: (v) {
+          final shown = style.amount(v, app.settings.currency);
+          return shown == null ? 'valor oculto' : '${v < 0 ? '-' : ''}$shown';
+        });
+        points = [
+          for (final a in panorama.attention) '${a.title}: ${a.headline}'
+        ];
+      } catch (_) {} // The notice goes without the list.
+    }
     String person(String id) =>
         app.lendedPeople.where((p) => p.id == id).firstOrNull?.name ?? '';
     return ReminderPlanner.build(
@@ -213,6 +226,7 @@ class FinancialReminders {
         clock,
         style: style,
         recurring: byId,
+        weekPoints: points,
         shortfall:
             ReminderPlanner.firstShortfall(forecast, clock, app.convertToMain),
         extra: [

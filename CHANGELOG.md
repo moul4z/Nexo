@@ -5,7 +5,10 @@
 - **Lista de desejos que guarda a pesquisa:** cada item tem preço alvo, prazo, o que precisa ter e os preços vistos em cada loja, com frete, cupom e link. O Nexo diz se o preço de hoje está no alvo, perto do menor já visto, no de costume ou acima dele, e só opina quando há histórico suficiente.
 - **Melhor dia para pagar:** se a compra cabe na sobra do mês, em qual cartão cabe, quando ela vence comprando hoje e a partir de que dia cai na fatura seguinte.
 - **Avisos dos desejos:** quando o preço chega no alvo e quando o prazo está acabando.
-- **Claude pesquisa e registra:** `record_wish_prices` e o roteiro "Pesquisar a lista de desejos", que mostra só o que é novo.
+- **Panorama:** uma tela com cada parte do dinheiro (sobra do mês, caixa, contas em aberto, cartões, reserva de emergência em meses, dívidas, a receber, investimentos, objetivos, MEI, desejos, para revisar), primeiro o que precisa de você. Fica no topo do Hoje e em Mais.
+- **Resumo da semana:** o aviso de domingo diz o que pede atenção e abre o Panorama.
+- **Onde economizar:** contas fixas da maior para a menor, por mês e por ano; juros, IOF e tarifas pagos em 12 meses; categorias acima do seu costume; quanto custa converter o salário em outra moeda.
+- **Claude pesquisa e registra:** `record_wish_prices` e o roteiro "Pesquisar a lista de desejos", que mostra só o que é novo. `get_overview` traz reserva em meses, dívidas, desejos e tarifas, e `find_savings` lista onde economizar.
 
 ## [1.20.1] - 2026-12-17
 ### Notificações
@@ -33,7 +36,7 @@
 - **Recebimento que não chegou:** com o lembrete de receitas ligado, o app avisa no dia seguinte.
 ### Investir
 - **Renda fixa que rende todo dia:** CDB, caixinha, LCI/LCA, Tesouro Selic e prefixado. O Nexo calcula bruto, imposto de renda, IOF, líquido e quanto rende por dia útil, com as taxas do Banco Central. Na aplicação e no resgate basta o valor. IPCA+ também, pela curva e com o último IPCA publicado.
-- **Imposto do papel:** pelo prazo, isento ou alíquota única de 5% (a que o Congresso aprovou em 12/2026 para LCI, LCA, CRI e CRA emitidas a partir de 2027, ainda sem sanção). Você escolhe em cada papel; nada muda sozinho.
+- **Imposto do papel:** pelo prazo, isento ou alíquota única de 5% (a que o Congresso aprovou em 12/2026 para LCI, LCA, CRI e CRA emitidas a partir de 2027; virou a Lei 15.588/2026). Você escolhe em cada papel; nada muda sozinho.
 - **Plano de aportes:** escolha a % desejada de cada classe e o Nexo divide o próximo aporte pelo que está abaixo da meta, só comprando. Mostra também quanto o aporte mensal vira em 1, 5, 10 e 20 anos, com o rendimento que você definir.
 - **Carteira e bancos:** os investimentos que os bancos conectados informam (Open Finance), lado a lado com a carteira: o que bate, o que tem quantidade ou valor diferente, o que está só no banco e o que está só no Nexo. Cada posição entra, é ligada a um investimento ou fica de fora por escolha sua, e nenhuma conta muda de saldo.
 - **Investimento que conta para um objetivo:** a reserva no CDB soma no progresso da meta.

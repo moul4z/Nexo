@@ -17,8 +17,8 @@ const brief = "Responda curto, em português simples, com os valores que importa
 
 export const prompts: Prompt[] = [
   prompt("como_estou", "Como estou agora", "Saldo, contas que vencem, cartões e quanto dá para gastar",
-    "Use get_overview. Diga quanto tenho, o que vence nos próximos 7 dias, quanto falta pagar nos cartões, o menor saldo previsto e " +
-    "se algo precisa de atenção. " + brief),
+    "Use get_overview. Diga quanto tenho, o que vence nos próximos 7 dias, quanto falta pagar nos cartões, o menor saldo previsto, " +
+    "quantos meses a reserva cobre, dívidas e os desejos no alvo. Termine com o que precisa de atenção, do mais urgente ao menos. " + brief),
   prompt("conferir_banco", "Conferir com o banco", "Compara os saldos e as faturas e lista o que falta lançar",
     "Use check_balances com os valores abaixo, se houver; senão use os últimos dados do Open Finance. Mostre uma lista curta do que falta " +
     "e do que sobra, peça um único sim e só então grave tudo com run_batch. Não ajuste saldo antes de explicar a diferença. " + brief,
@@ -33,9 +33,10 @@ export const prompts: Prompt[] = [
   prompt("dividir_sobra", "Dividir a sobra", "Quanto vai para cada objetivo e quando ele fecha",
     "Use get_overview e leia leftover_plan. Mostre quanto sobra por mês, quanto vai para cada objetivo e em que mês ele fecha. Se a divisão " +
     "estiver vazia, pergunte as % e grave em leftoverPlan depois do meu sim. " + brief),
-  prompt("rever_assinaturas", "Rever assinaturas", "Custo por mês e por ano de cada assinatura e o que dá para cortar",
-    "Use get_recurring. Liste as assinaturas do maior para o menor custo, com o total por mês e por ano, e aponte repetidas, que mudaram " +
-    "de preço ou que parecem sem uso. Não cancele nada: pergunte quais devo encerrar. " + brief),
+  prompt("onde_economizar", "Onde economizar", "Assinaturas, juros, tarifas e gastos acima do costume, com quanto volta por ano",
+    "Use find_savings. Mostre as contas fixas do maior para o menor custo por ano e aponte repetidas, que mudaram de preço ou que parecem " +
+    "sem uso; depois juros e tarifas e o que subiu. Para cada ponto diga quanto voltaria por ano e o que fazer. Não cancele nada: pergunte " +
+    "quais devo encerrar. " + brief),
   prompt("posso_comprar", "Posso comprar?", "Compara formas de pagar algo grande e o que sobra no mês",
     "Quero comprar o que está abaixo. Se faltar preço, entrada, prazo, juros ou custo de uso, pergunte de uma vez só. Use compare_purchase " +
     "e simulate_cash e diga se cabe, quanto custa a mais cada forma e o que sobra por mês. " + brief,
