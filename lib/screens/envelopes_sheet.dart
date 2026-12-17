@@ -215,7 +215,7 @@ class _EnvelopeTile extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
                 child: Text(line.def.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style:
                         TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),

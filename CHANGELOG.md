@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.20.0] - em andamento
+## [1.20.0] - 2026-12-17
 ### Cartão
 - **Fatura igual à do banco:** o pagamento abate primeiro a fatura mais antiga e o que sobra passa para a seguinte, mesmo quando o dia de fechamento do cartão mudou no meio. Antes ele era ligado à data exata de fechamento, e a troca do dia deixava faturas em aberto já pagas. A previsão de caixa usa a mesma conta e nunca cobra mais do que o cartão deve.
 - **"A pagar" no lugar do total:** a fatura mostra o que falta pagar, com "Compras X · já pago Y" embaixo, e o botão de pagar sugere esse valor, com as faturas anteriores incluídas.

@@ -366,7 +366,7 @@ class _TransactionSearchScreenState extends State<TransactionSearchScreen> {
                       ? 'Busca em todos os meses'
                       : month == null
                           ? 'Todos os meses'
-                          : 'Mês em vista',
+                          : 'Mês',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
