@@ -1,6 +1,25 @@
 # Changelog
 
-## [1.19.0] - em andamento
+## [1.20.0] - em andamento
+### Cartão
+- **Fatura igual à do banco:** o pagamento abate primeiro a fatura mais antiga e o que sobra passa para a seguinte, mesmo quando o dia de fechamento do cartão mudou no meio. Antes ele era ligado à data exata de fechamento, e a troca do dia deixava faturas em aberto já pagas. A previsão de caixa usa a mesma conta e nunca cobra mais do que o cartão deve.
+- **"A pagar" no lugar do total:** a fatura mostra o que falta pagar, com "Compras X · já pago Y" embaixo, e o botão de pagar sugere esse valor, com as faturas anteriores incluídas.
+- **Ajuste de saldo do cartão** aparece como ajuste e não entra nas compras do dia.
+### Recorrentes
+- **Aba Mês:** tudo o que entra e sai no mês, pago, atrasado e previsto, com a sobra, por conta e por cartão, o dia da cobrança e o dia em que sai do caixa.
+- **Recebo em outra moeda:** valor em dólar, euro ou libra, cotação estimada e taxa em % ou por unidade, inclusive a taxa que passa a valer depois de alguns recebimentos. O valor em reais é calculado e entra na previsão; tudo pode ser mudado a qualquer momento.
+- **Mudar só a próxima:** outro dia ou outro valor para uma ocorrência, sem mexer na regra.
+- **Recebimento que não chegou:** com o lembrete de receitas ligado, o app avisa no dia seguinte.
+### Investir
+- **Renda fixa que rende todo dia:** CDB, caixinha, LCI/LCA, Tesouro Selic e prefixado. O Nexo calcula bruto, imposto de renda, IOF, líquido e quanto rende por dia útil, com as taxas do Banco Central. Na aplicação e no resgate basta o valor. IPCA+ continua com o valor informado à mão.
+### Conector
+- `get_overview` (panorama numa chamada), `check_balances` ("no banco está X"), `run_batch` (vários pedidos com um sim), `compare_purchase` (à vista, parcelado, financiado ou consórcio) e `get_yearly_revenue` (teto do MEI).
+- `undo_request` também cancela um pedido que ainda espera na fila.
+- `pay_card_invoice` aceita `closing_date`; `get_recurring` aceita `month`; recorrentes aceitam `foreign` e `next_only`; investimentos aceitam `yield`.
+### Banco de dados
+- **Schema 32:** só acrescenta três colunas (`foreign_json`, `override_json` e `yield_json`). Celular e PC precisam ser atualizados juntos.
+
+## [1.19.0] - 2026-11-20
 ### Conciliação com o Open Finance
 - **Cobrança de recorrente vinda do banco paga a recorrente:** em "Para revisar", a cobrança da Netflix, do salário ou da academia aparece como a recorrente prevista, e "Pagar a recorrente" registra com o valor e o dia do banco e avança a próxima ocorrência, sem lançamento solto. Se o valor mudou mais de 5%, o app pergunta se o cadastro passa a usar o novo valor.
 - **Assinatura paga no exterior:** a recorrente ganha "IOF de compra internacional (%)". A previsão de caixa, a fatura futura e os compromissos do mês somam o IOF a cada cobrança. A alíquota é a que você informa, porque ela muda por decreto. O Claude também cadastra e altera (`iof_percent`).
