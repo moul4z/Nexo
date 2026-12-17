@@ -607,7 +607,7 @@
   "savings_noAccounts": "Nenhuma conta disponível. Adicione uma conta primeiro.",
   "settings_budgetAlerts": "Alertas de orçamento",
   "settings_budgetAlertsSub": "Notificar quando um orçamento ou meta for atingido",
-  "settings_dailyReminder": "Lembrete Diário",
+  "settings_dailyReminder": "Lembrete diário",
   "settings_dailyReminderSub": "Lembre de registrar transações diariamente",
   "settings_reminderTime": "Hora do lembrete",
   "settings_hapticFeedback": "Feedback tátil",

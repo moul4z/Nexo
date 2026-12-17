@@ -264,11 +264,14 @@ class _RecurringScreenState extends State<RecurringScreen>
               icon: const Icon(Icons.add),
               onPressed: () => openRecurringSheet(context, defaultType: type)),
         ],
-        bottom: TabBar(controller: _tabs, tabs: const [
-          Tab(text: 'Mês'),
-          Tab(text: 'Despesas'),
-          Tab(text: 'Receitas'),
-        ]),
+        bottom: TabBar(
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            controller: _tabs,
+            tabs: const [
+              Tab(text: 'Mês'),
+              Tab(text: 'Despesas'),
+              Tab(text: 'Receitas'),
+            ]),
       ),
       body: byMonth
           ? _month(app, today, money)

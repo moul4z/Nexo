@@ -1678,7 +1678,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Notificar quando um orçamento ou meta for atingido';
 
   @override
-  String get settings_dailyReminder => 'Lembrete Diário';
+  String get settings_dailyReminder => 'Lembrete diário';
 
   @override
   String get settings_dailyReminderSub =>

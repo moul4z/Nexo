@@ -453,8 +453,6 @@ class _FinanceHomeScreenState extends State<FinanceHomeScreen>
                     NexoSpendingCalendar(
                         month: month,
                         daily: data.dailyExpense,
-                        compact: (v) =>
-                            NumberFormat.compact(locale: 'pt_BR').format(v),
                         onDay: (day) => openAnalysisEntries(
                             context,
                             data.realized.where((t) =>
@@ -474,10 +472,12 @@ class _FinanceHomeScreenState extends State<FinanceHomeScreen>
                     const SizedBox(width: 8),
                     Expanded(
                         child: NexoStatPill(
-                            label: 'Maior dia',
+                            label: biggestDay == null || biggestDay.value <= 0
+                                ? 'Maior dia'
+                                : 'Maior: dia ${biggestDay.key.day}',
                             value: biggestDay == null || biggestDay.value <= 0
                                 ? '—'
-                                : '${biggestDay.key.day} · ${money(biggestDay.value)}')),
+                                : money(biggestDay.value))),
                     const SizedBox(width: 8),
                     Expanded(
                         child: NexoStatPill(

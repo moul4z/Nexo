@@ -833,14 +833,15 @@ class NexoSpendingCalendar extends StatelessWidget {
       {super.key,
       required this.month,
       required this.daily,
-      required this.onDay,
-      required this.compact});
+      required this.onDay});
   final DateTime month;
   final Map<DateTime, double> daily;
   final void Function(DateTime day) onDay;
 
-  /// Short amount for a cell ("120", "1,2 mil").
-  final String Function(double) compact;
+  /// Short amount for a cell ("120", "1,2 mil", "12 mil").
+  static String _short(double v) => v < 999.5
+      ? v.round().toString()
+      : '${(v < 9950 ? (v / 100).round() / 10 : v / 1000).toStringAsFixed(v < 9950 ? 1 : 0).replaceAll('.', ',')} mil';
 
   @override
   Widget build(BuildContext context) {
@@ -890,33 +891,38 @@ class NexoSpendingCalendar extends StatelessWidget {
                       onTap: value > 0 ? () => onDay(day) : null,
                       child: SizedBox(
                         height: 42,
-                        // Large accessibility text shrinks inside the cell.
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
+                        // Each line shrinks on its own: a long amount must not
+                        // take the day number down with it.
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.2,
                           child: Column(
-                              mainAxisSize: MainAxisSize.min,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text('$n',
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        color: ink,
-                                        fontWeight: day == today
-                                            ? FontWeight.w700
-                                            : FontWeight.w500)),
+                                Flexible(
+                                    child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('$n',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: ink,
+                                          fontWeight: day == today
+                                              ? FontWeight.w700
+                                              : FontWeight.w500)),
+                                )),
                                 if (value > 0)
-                                  FittedBox(
+                                  Flexible(
+                                      child: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 2),
-                                      child: Text(compact(value),
+                                          horizontal: 1),
+                                      child: Text(_short(value),
                                           style: TextStyle(
                                               fontSize: 12,
                                               color: ink,
                                               fontFeatures: NexoTones.figures)),
                                     ),
-                                  ),
+                                  )),
                               ]),
                         ),
                       ),

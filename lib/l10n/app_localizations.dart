@@ -3037,7 +3037,7 @@ abstract class AppLocalizations {
   /// No description provided for @settings_dailyReminder.
   ///
   /// In pt, this message translates to:
-  /// **'Lembrete Diário'**
+  /// **'Lembrete diário'**
   String get settings_dailyReminder;
 
   /// No description provided for @settings_dailyReminderSub.
