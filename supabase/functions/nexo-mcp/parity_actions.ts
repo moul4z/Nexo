@@ -629,7 +629,7 @@ export async function callParityAction(name: string, rawArgs: unknown, l: Ledger
           open_finance: { read: ["list_suggestions", "get_bank_sync_status", "get_import_rules", "get_bank_accounts", "reconcile_account", "compare_bank_investments", "compare_bank_trades"], write: ["decide_bank_investment", "ignore_bank_trade", "confirm_suggestion", "confirm_suggestion_as_transfer", "link_suggestion", "ignore_suggestions", "save_import_rule", "delete_import_rule", "refresh_bank_data", "link_bank_account"] },
           configurações: { read: ["get_settings"], write: ["set_setting", "set_spending_targets"] },
           análises: { read: ["get_financial_summary", "get_spending_by_category", "get_spending_breakdown", "get_monthly_trend", "get_net_worth", "get_cash_projection", "simulate_cash"] },
-          panorama: { read: ["get_overview", "check_balances", "compare_purchase", "compare_fixed_income", "find_savings", "get_yearly_revenue", "plan_contribution"] },
+          panorama: { read: ["get_overview", "check_balances", "compare_purchase", "compare_fixed_income", "screen_companies", "find_savings", "get_yearly_revenue", "plan_contribution"] },
           pedidos: { read: ["get_request_status", "list_requests", "describe_app_capabilities"], write: ["undo_request", "run_batch"] },
         },
         spending_types: envelopes.map((e) => ({ id: e.id, name: e.name, default_percent: e.defaultShare, what: e.hint })),

@@ -13,6 +13,7 @@ import '../screens/bank_positions_screen.dart';
 import '../screens/card_invoice_screen.dart';
 import '../screens/categories_screen.dart';
 import '../screens/compare_purchase_screen.dart';
+import '../screens/companies_screen.dart';
 import '../screens/compare_fixed_income_screen.dart';
 import '../screens/contribution_screen.dart';
 import '../screens/finance_export_screen.dart';
@@ -288,6 +289,10 @@ List<CommandEntry> paletteEntries(AppProvider app, String query) {
         title: 'Bens e patrimônio',
         icon: Icons.inventory_2_outlined,
         run: (h) => h.push(const AssetsScreen())),
+    CommandEntry(
+        title: 'Filtrar empresas',
+        icon: Icons.filter_alt_outlined,
+        run: (h) => h.push(const CompaniesScreen())),
     CommandEntry(
         title: 'Comparar renda fixa',
         icon: Icons.percent_rounded,

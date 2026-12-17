@@ -20,6 +20,7 @@ import 'package:nexo/screens/balance_check_screen.dart';
 import 'package:nexo/screens/categories_screen.dart';
 import 'package:nexo/screens/settings_screen.dart';
 import 'package:nexo/screens/help_screen.dart';
+import 'package:nexo/screens/companies_screen.dart';
 import 'package:nexo/screens/compare_fixed_income_screen.dart';
 import 'package:nexo/screens/panorama_screen.dart';
 import 'package:nexo/screens/savings_screen.dart';
@@ -244,6 +245,7 @@ void main() {
     'configuracoes': const SettingsScreen(),
     'ajuda': const HelpScreen(),
     'desejos': const WishlistScreen(),
+    'empresas': const CompaniesScreen(),
     'renda-fixa': const CompareFixedIncomeScreen(),
     'panorama': const PanoramaScreen(),
     'economizar': const SavingsScreen(),

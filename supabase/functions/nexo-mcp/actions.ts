@@ -41,6 +41,7 @@ export interface ActionDeps {
   now?(): number;
   /// Rates of the day, replaced in tests.
   openRates?: typeof import("./offers.ts").openRates;
+  openCompanies?: typeof import("./companies.ts").openCompanies;
   ignoreSuggestions(ids: string[] | null, beforeMs: number | null): Promise<number>;
   /// When each bank was last refreshed (absent on older servers).
   bankStatus?(): Promise<Record<string, unknown>[]>;

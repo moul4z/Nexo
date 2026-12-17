@@ -86,6 +86,8 @@ const helpTopics = [
       'Em "Comparar compra", informe o preço e as condições de cada proposta. O Nexo mostra a parcela, o total pago, o custo acima do preço e quanto sobra por mês. Os juros são os que você informar.'),
   HelpTopic('Investir', 'O que é "Compras, vendas e proventos que faltam"?',
       'A corretora conectada mostra uma operação que a carteira não tem. Conferir e registrar abre o formulário preenchido: confira e diga em qual conta o dinheiro mexeu. Se a conta já foi acertada de outro jeito, escolha não movimentar conta. Deixar de fora some com o aviso sem mudar nada. O que a corretora informou antes do dia em que o ativo entrou no Nexo já está na posição inicial.'),
+  HelpTopic('Investir', 'De onde vêm os números em Filtrar empresas?',
+      'Os balanços são os que as empresas entregam à CVM, somando os últimos 12 meses, e o preço é o fechamento da B3. Os filtros seguem critérios conhecidos de Graham, Greenblatt e Bazin. Um preço baixo costuma ter motivo: leia os avisos de cada empresa. O Nexo não recomenda comprar nem vender.'),
   HelpTopic('Investir', 'Como comparar CDB, LCI e Tesouro?',
       'Em Mais, Comparar renda fixa. Digite o valor e o prazo: a lista mostra quanto sobra de cada um depois do imposto e das taxas, se os juros ficarem como estão. As taxas do Tesouro vêm sozinhas; as do banco você adiciona. Compare também o vencimento e se dá para resgatar antes. É uma conta, não uma recomendação.'),
   HelpTopic('Planejar', 'O que é o Panorama?',

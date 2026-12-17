@@ -23,6 +23,7 @@ import 'sync_settings_screen.dart';
 import 'wishlist_screen.dart';
 
 import 'agenda_screen.dart';
+import 'companies_screen.dart';
 import 'compare_fixed_income_screen.dart';
 import 'panorama_screen.dart';
 import 'savings_screen.dart';
@@ -101,6 +102,11 @@ class MoreScreen extends StatelessWidget {
           label: 'Comparar compra',
           sub: 'À vista, parcelado, financiado ou consórcio: o que cabe',
           screen: ComparePurchaseScreen()),
+      const _Item(
+          icon: Icons.filter_alt_outlined,
+          label: 'Filtrar empresas',
+          sub: 'Números dos balanços e preço na bolsa',
+          screen: CompaniesScreen()),
       const _Item(
           icon: Icons.percent_rounded,
           label: 'Comparar renda fixa',
@@ -214,6 +220,7 @@ class MoreScreen extends StatelessWidget {
             'Simular',
             'Comparar compra',
             'Comparar renda fixa',
+            'Filtrar empresas',
             'Mês em revisão',
           ],
           'Organizar e proteger': [

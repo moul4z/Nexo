@@ -1123,6 +1123,44 @@ await test('compare_fixed_income: shared cases, the Treasury file and what is re
   assert.equal(q.items.length, 0);
 });
 
+await test('screen_companies: the same case as the app, the zip of the B3 and what is refused', async () => {
+  const m = await import('../supabase/functions/nexo-mcp/companies.ts');
+  const { deflateRawSync } = await import('node:zlib');
+  const d = JSON.parse(await readFile(new URL('../test/fixtures/companies_cases.json', import.meta.url), 'utf8'));
+  const four = (v) => v === null ? null : Number(v.toFixed(4));
+  const read = d.companies.map((c) => m.readCompany(c, d.closing));
+  assert.deepEqual(read.map((r) => r && ({ ticker: r.ticker, traded: r.traded, value: four(r.value), pl: four(r.pl), pvp: four(r.pvp), roe: four(r.roe),
+    margin: four(r.margin), debt_ebit: four(r.debt_ebit), dividend_yield: four(r.dividend_yield), growth: four(r.growth), good_years: r.good_years,
+    warnings: m.companyWarnings(r, d.today) })), d.readings);
+  const readings = read.filter(Boolean);
+  for (const [lens, tickers] of Object.entries(d.screens)) assert.deepEqual(m.screen(readings, lens === 'all' ? null : lens, 1e6).map((r) => r.ticker), tickers, lens);
+
+  const line = ('01' + '20261216' + '02' + 'AAAA3'.padEnd(12)).padEnd(108) + '2050'.padStart(13, '0');
+  const body = deflateRawSync(Buffer.from(line.padEnd(170) + '500000000'.padStart(18, '0') + '\r\n'));
+  const local = Buffer.alloc(31), dir = Buffer.alloc(47), end = Buffer.alloc(22);
+  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(1, 26);
+  dir.writeUInt32LE(0x02014b50, 0); dir.writeUInt16LE(8, 10); dir.writeUInt32LE(body.length, 20); dir.writeUInt16LE(1, 28);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt32LE(local.length + body.length, 16);
+  const text = await m.unzipFirst(new Uint8Array(Buffer.concat([local, body, dir, end])));
+  assert.deepEqual(m.parseClosing(text, new Set(['AAAA'])), { day: '2026-12-16', closing: { AAAA: { 3: [20.5, 5000000] } } });
+  await assert.rejects(m.unzipFirst(new Uint8Array(40)));
+  assert.equal(m.closingFile('2026-12-16').slice(-13), 'D16122026.ZIP');
+
+  const q = queue();
+  q.deps.openCompanies = async () => ({ built: '2026-12-13', day: '2026-12-16', readings });
+  const r = await act(q, 'screen_companies', { lens: 'graham' }, everything);
+  assert.deepEqual([r.companies.map((c) => c.ticker), r.companies[0].warnings.length], [d.screens.graham, 1]);
+  const some = await act(q, 'screen_companies', { tickers: ['dddd3', 'ZZZZ3'] }, everything);
+  assert.deepEqual([some.companies.map((c) => c.ticker), some.not_found], [['DDDD3'], ['ZZZZ']], 'asked by name: even what hardly trades');
+  assert.equal((await act(q, 'screen_companies', { limit: 2 }, everything)).companies.length, 2);
+  for (const bad of [{ lens: 'constructor' }, { lens: 'graham', tickers: ['AAAA3'] }, { tickers: [] }, { tickers: ['A'] }, { limit: 1.5 }]) {
+    await assert.rejects(act(q, 'screen_companies', bad, everything), ToolInputError, JSON.stringify(bad));
+  }
+  q.deps.openCompanies = async () => { throw new Error('closing_missing'); };
+  await assert.rejects(act(q, 'screen_companies', {}, everything), /não vieram agora/);
+  assert.equal(q.items.length, 0);
+});
+
 const { readWish, decodeWish, wishTotal } = await import('../supabase/functions/nexo-mcp/wish.ts');
 await test('wishlist research: shared cases, prices recorded and refused', async () => {
   const { minBuildFor } = await import('../supabase/functions/nexo-mcp/queue.ts');

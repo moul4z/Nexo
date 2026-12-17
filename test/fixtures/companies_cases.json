@@ -1,0 +1,495 @@
+{
+ "comment": "Empresas inventadas. test/company_screener_test.dart e tool/test_nexo_mcp.mjs leem o mesmo caso.",
+ "today": "2026-12-17",
+ "companies": [
+  {
+   "name": "AAAA FICTÍCIA S.A.",
+   "sector": "Alimentos",
+   "root": "AAAA",
+   "day": "2026-09-30",
+   "on": 100000000,
+   "pn": 0,
+   "revenue": 2000000,
+   "ebit": 400000,
+   "profit": 250000,
+   "equity": 1500000,
+   "net_debt": 300000,
+   "dividends": 90000,
+   "years": [
+    2021,
+    2025
+   ],
+   "revenues": [
+    1000000,
+    1200000,
+    1400000,
+    1700000,
+    1900000
+   ],
+   "profits": [
+    150000,
+    180000,
+    200000,
+    220000,
+    240000
+   ]
+  },
+  {
+   "name": "BBBB FICTÍCIA S.A.",
+   "sector": "Bancos",
+   "root": "BBBB",
+   "day": "2026-09-30",
+   "on": 50000000,
+   "pn": 100000000,
+   "revenue": 2000000,
+   "ebit": null,
+   "profit": 250000,
+   "equity": 1500000,
+   "net_debt": null,
+   "dividends": 250000,
+   "years": [
+    2021,
+    2025
+   ],
+   "revenues": [
+    1000000,
+    1200000,
+    1400000,
+    1700000,
+    1900000
+   ],
+   "profits": [
+    150000,
+    180000,
+    200000,
+    220000,
+    240000
+   ]
+  },
+  {
+   "name": "CCCC FICTÍCIA S.A.",
+   "sector": "Alimentos",
+   "root": "CCCC",
+   "day": "2026-09-30",
+   "on": 100000000,
+   "pn": 0,
+   "revenue": 2000000,
+   "ebit": 400000,
+   "profit": 900000,
+   "equity": 1500000,
+   "net_debt": 300000,
+   "dividends": 90000,
+   "years": [
+    2021,
+    2025
+   ],
+   "revenues": [
+    1000000,
+    1200000,
+    1400000,
+    1700000,
+    1900000
+   ],
+   "profits": [
+    150000,
+    180000,
+    200000,
+    220000,
+    240000
+   ]
+  },
+  {
+   "name": "DDDD FICTÍCIA S.A.",
+   "sector": "Alimentos",
+   "root": "DDDD",
+   "day": "2026-09-30",
+   "on": 100000000,
+   "pn": 0,
+   "revenue": 2000000,
+   "ebit": 400000,
+   "profit": 250000,
+   "equity": 1500000,
+   "net_debt": 300000,
+   "dividends": 90000,
+   "years": [
+    2021,
+    2025
+   ],
+   "revenues": [
+    1000000,
+    1200000,
+    1400000,
+    1700000,
+    1900000
+   ],
+   "profits": [
+    -10000,
+    50000,
+    100000,
+    150000,
+    200000
+   ]
+  },
+  {
+   "name": "EEEE FICTÍCIA S.A.",
+   "sector": "Alimentos",
+   "root": "EEEE",
+   "day": "2026-03-31",
+   "on": 100000000,
+   "pn": 0,
+   "revenue": 2000000,
+   "ebit": 400000,
+   "profit": -20000,
+   "equity": -50000,
+   "net_debt": 300000,
+   "dividends": null,
+   "years": [
+    2021,
+    2025
+   ],
+   "revenues": [
+    1000000,
+    1200000,
+    1400000,
+    1700000,
+    1900000
+   ],
+   "profits": [
+    150000,
+    180000,
+    200000,
+    220000,
+    240000
+   ]
+  },
+  {
+   "name": "FFFF FICTÍCIA S.A.",
+   "sector": "Alimentos",
+   "root": "FFFF",
+   "day": "2026-09-30",
+   "on": 100000000,
+   "pn": 0,
+   "revenue": 2000000,
+   "ebit": 400000,
+   "profit": 250000,
+   "equity": 900000000,
+   "net_debt": 300000,
+   "dividends": 90000,
+   "years": [
+    2021,
+    2025
+   ],
+   "revenues": [
+    1000000,
+    1200000,
+    1400000,
+    1700000,
+    1900000
+   ],
+   "profits": [
+    150000,
+    180000,
+    200000,
+    220000,
+    240000
+   ]
+  },
+  {
+   "name": "GGGG FICTÍCIA S.A.",
+   "sector": "Alimentos",
+   "root": "GGGG",
+   "day": "2026-09-30",
+   "on": 100000000,
+   "pn": 0,
+   "revenue": 2000000,
+   "ebit": 400000,
+   "profit": 90000,
+   "equity": 1500000,
+   "net_debt": -200000,
+   "dividends": 90000,
+   "years": [
+    2021,
+    2025
+   ],
+   "revenues": [
+    null,
+    1,
+    2,
+    3,
+    0
+   ],
+   "profits": [
+    150000,
+    180000,
+    200000,
+    220000,
+    240000
+   ]
+  },
+  {
+   "name": "HHHH FICTÍCIA S.A.",
+   "sector": "Alimentos",
+   "root": "HHHH",
+   "day": "2026-09-30",
+   "on": 100000000,
+   "pn": 0,
+   "revenue": 2000000,
+   "ebit": 400000,
+   "profit": 250000,
+   "equity": 1500000,
+   "net_debt": 300000,
+   "dividends": 90000,
+   "years": [
+    2021,
+    2025
+   ],
+   "revenues": [
+    1000000,
+    1200000,
+    1400000,
+    1700000,
+    1900000
+   ],
+   "profits": [
+    150000,
+    180000,
+    200000,
+    220000,
+    240000
+   ]
+  },
+  {
+   "name": "JJJJ FICTÍCIA S.A.",
+   "sector": "Emp. Adm. Part. - Energia Elétrica",
+   "root": "JJJJ",
+   "day": "2026-09-30",
+   "on": 100000000,
+   "pn": 0,
+   "revenue": 2000000,
+   "ebit": 400000,
+   "profit": 600000,
+   "equity": 1500000,
+   "net_debt": 100000,
+   "dividends": 90000,
+   "years": [
+    2021,
+    2025
+   ],
+   "revenues": [
+    1000000,
+    1200000,
+    1400000,
+    1700000,
+    1900000
+   ],
+   "profits": [
+    400000,
+    450000,
+    500000,
+    550000,
+    580000
+   ]
+  }
+ ],
+ "closing": {
+  "AAAA": {
+   "3": [
+    20,
+    5000000
+   ]
+  },
+  "BBBB": {
+   "3": [
+    14,
+    800000
+   ],
+   "4": [
+    15,
+    9000000
+   ],
+   "11": [
+    75,
+    3000000
+   ]
+  },
+  "CCCC": {
+   "3": [
+    18,
+    2000000
+   ]
+  },
+  "DDDD": {
+   "3": [
+    12,
+    400000
+   ]
+  },
+  "EEEE": {
+   "3": [
+    1.5,
+    3000000
+   ]
+  },
+  "FFFF": {
+   "3": [
+    2,
+    1500000
+   ]
+  },
+  "GGGG": {
+   "3": [
+    30,
+    7000000
+   ]
+  },
+  "JJJJ": {
+   "3": [
+    40,
+    6000000
+   ]
+  }
+ },
+ "readings": [
+  {
+   "ticker": "AAAA3",
+   "traded": 5000000,
+   "value": 2000000,
+   "pl": 8,
+   "pvp": 1.3333,
+   "roe": 0.1667,
+   "margin": 0.125,
+   "debt_ebit": 0.75,
+   "dividend_yield": 0.045,
+   "growth": 0.1741,
+   "good_years": 5,
+   "warnings": []
+  },
+  {
+   "ticker": "BBBB4",
+   "traded": 12800000,
+   "value": 2200000,
+   "pl": 8.8,
+   "pvp": 1.4667,
+   "roe": 0.1667,
+   "margin": 0.125,
+   "debt_ebit": null,
+   "dividend_yield": 0.1136,
+   "growth": 0.1741,
+   "good_years": 5,
+   "warnings": []
+  },
+  {
+   "ticker": "CCCC3",
+   "traded": 2000000,
+   "value": 1800000,
+   "pl": 2,
+   "pvp": 1.2,
+   "roe": 0.6,
+   "margin": 0.45,
+   "debt_ebit": 0.75,
+   "dividend_yield": 0.05,
+   "growth": 0.1741,
+   "good_years": 5,
+   "warnings": [
+    "Lucro bem acima do costume: pode ser um ganho único, e o P/L fica baixo sem a empresa estar barata."
+   ]
+  },
+  {
+   "ticker": "DDDD3",
+   "traded": 400000,
+   "value": 1200000,
+   "pl": 4.8,
+   "pvp": 0.8,
+   "roe": 0.1667,
+   "margin": 0.125,
+   "debt_ebit": 0.75,
+   "dividend_yield": 0.075,
+   "growth": 0.1741,
+   "good_years": 4,
+   "warnings": [
+    "Lucro bem acima do costume: pode ser um ganho único, e o P/L fica baixo sem a empresa estar barata.",
+    "Negocia menos de R$ 1 milhão por dia: pode ser difícil vender."
+   ]
+  },
+  {
+   "ticker": "EEEE3",
+   "traded": 3000000,
+   "value": 150000,
+   "pl": null,
+   "pvp": null,
+   "roe": null,
+   "margin": -0.01,
+   "debt_ebit": 0.75,
+   "dividend_yield": null,
+   "growth": 0.1741,
+   "good_years": 5,
+   "warnings": [
+    "Prejuízo nos últimos 12 meses.",
+    "Deve mais do que tem (patrimônio negativo).",
+    "Balanço com mais de 6 meses."
+   ]
+  },
+  null,
+  {
+   "ticker": "GGGG3",
+   "traded": 7000000,
+   "value": 3000000,
+   "pl": 33.3333,
+   "pvp": 2,
+   "roe": 0.06,
+   "margin": 0.045,
+   "debt_ebit": -0.5,
+   "dividend_yield": 0.03,
+   "growth": null,
+   "good_years": 5,
+   "warnings": [
+    "Lucro menos da metade do costume."
+   ]
+  },
+  null,
+  {
+   "ticker": "JJJJ3",
+   "traded": 6000000,
+   "value": 4000000,
+   "pl": 6.6667,
+   "pvp": 2.6667,
+   "roe": 0.4,
+   "margin": 0.3,
+   "debt_ebit": 0.25,
+   "dividend_yield": 0.0225,
+   "growth": 0.1741,
+   "good_years": 5,
+   "warnings": []
+  }
+ ],
+ "screens": {
+  "all": [
+   "BBBB4",
+   "GGGG3",
+   "JJJJ3",
+   "AAAA3",
+   "EEEE3",
+   "CCCC3"
+  ],
+  "graham": [
+   "CCCC3",
+   "AAAA3",
+   "BBBB4",
+   "JJJJ3"
+  ],
+  "magic": [
+   "EEEE3",
+   "AAAA3",
+   "CCCC3",
+   "GGGG3"
+  ],
+  "dividends": [
+   "BBBB4"
+  ],
+  "quality": [
+   "CCCC3",
+   "JJJJ3",
+   "AAAA3"
+  ]
+ }
+}

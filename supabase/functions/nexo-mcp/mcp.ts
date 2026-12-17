@@ -104,7 +104,12 @@ export const instructions =
   "bateu com o banco: mudar algo antes disso pode desfazer a conferência, avise. Essas configurações mudam com set_setting, sempre com o " +
   "mapa inteiro. Aposta: lance o que foi apostado como gasto e o prêmio como " +
   "reembolso na mesma categoria, para a análise mostrar o resultado real, nunca como renda. compare_bank_investments compara a carteira " +
-  "com as posições que os bancos conectados informam; nada entra sozinho: pergunte antes de cadastrar, porque uma caixinha pode já estar numa conta do Nexo.";
+  "com as posições que os bancos conectados informam; nada entra sozinho: pergunte antes de cadastrar, porque uma caixinha pode já estar numa conta do Nexo. " +
+  "Novidades do app 1.21 (12/2026): cada desejo guarda preço alvo, prazo, o que precisa ter e os preços vistos (record_wish_prices); get_wishlist diz " +
+  "se está barato e o melhor jeito de pagar. find_savings mostra onde economizar. get_overview traz reserva em meses, dívidas, desejos e tarifas. " +
+  "compare_fixed_income compara CDB, LCI, LCA e Tesouro já sem o imposto. compare_bank_trades mostra compras, vendas e proventos da corretora que " +
+  "faltam na carteira; ignore_bank_trade tira da lista o que não é para lançar. screen_companies filtra empresas da bolsa por critérios conhecidos: " +
+  "mostre os números e os avisos, nunca recomende comprar ou vender.";
 
 type Json = Record<string, unknown>;
 const rpcError = (id: unknown, code: number, message: string) => ({

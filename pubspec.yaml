@@ -52,6 +52,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/Inter/OFL.txt
+    # Public balance sheets (CVM), made by tool/build_companies.py.
+    - assets/data/empresas.json
   # Inter 4.1, unmodified (SIL OFL). Only these four weights exist in the app.
   fonts:
     - family: Inter

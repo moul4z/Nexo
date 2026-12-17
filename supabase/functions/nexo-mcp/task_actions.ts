@@ -9,6 +9,7 @@ import { recurringMonth } from "./recurring.ts";
 import { sharedSettings } from "./settings.ts";
 import { classValues, contributionSplit, goalInvested } from "./portfolio.ts";
 import type { ActionDeps } from "./actions.ts";
+import { companyWarnings, lenses, openCompanies, screen } from "./companies.ts";
 import { compareOffer, type MarketRates, type Offer, openRates } from "./offers.ts";
 import { feeKinds, findSavings } from "./savings.ts";
 import { decodeWish, readWish, wishTotal } from "./wish.ts";
@@ -36,7 +37,7 @@ function cardDays(l: Ledger, id: string, today: string) {
   };
 }
 
-export const readOnlyTask = new Set(["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue", "plan_contribution", "find_savings", "compare_fixed_income"]);
+export const readOnlyTask = new Set(["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue", "plan_contribution", "find_savings", "compare_fixed_income", "screen_companies"]);
 
 export const taskActions: (ToolDefinition & { destructive?: boolean })[] = [
   {
@@ -95,6 +96,21 @@ export const taskActions: (ToolDefinition & { destructive?: boolean })[] = [
       "pessoa e com IOF), juros, IOF, tarifas e seguros do banco em 12 meses, categorias acima do costume (30 dias contra a média dos 90 " +
       "anteriores) e quanto custa converter o salário em outra moeda. Só números: aponte repetidas e sem uso e pergunte antes de encerrar.",
     inputSchema: obj({}),
+  },
+  {
+    name: "screen_companies", title: "Filtrar empresas da bolsa",
+    description:
+      "Empresas brasileiras por números públicos: balanços da CVM (12 meses) e fechamento da B3. lens escolhe um critério conhecido: " +
+      "graham (preço baixo com lucro constante), magic (fórmula mágica), dividends (Bazin) ou quality (lucrativas e pouco endividadas); " +
+      "tickers traz só as que você pedir, com os mesmos números. Cada uma vem com warnings (lucro ou dividendo fora do comum, pouca " +
+      "negociação). Isto é filtro, não recomendação: mostre critério, números, datas e warnings, nunca diga para comprar ou vender, e " +
+      "lembre que um preço baixo costuma ter motivo. Não tem notícias: pesquise na web o que mudou na empresa, com fonte e data.",
+    inputSchema: obj({
+      lens: { type: "string", enum: Object.keys(lenses) },
+      tickers: { type: "array", maxItems: 20, items: { type: "string", pattern: "^[A-Za-z][A-Za-z0-9]{3}\\d{0,2}$" } },
+      min_traded: { type: "number", minimum: 0, maximum: 1e9, description: "Reais negociados por dia, no mínimo. Padrão 1000000; ignorado com tickers" },
+      limit: { type: "integer", minimum: 1, maximum: 50, description: "Padrão 15" },
+    }),
   },
   {
     name: "compare_fixed_income", title: "Comparar renda fixa",
@@ -323,6 +339,45 @@ export async function callTaskAction(name: string, args: Args, l: Ledger, today:
         queue: q ? { pending: q.pending, waiting_for_app_update: Number(q.waiting_for_update ?? 0) > 0 || undefined } : undefined,
         note: "next_30_days usa recorrentes, pendentes e faturas, sem o gasto do dia a dia (get_cash_projection com daily_spending inclui). " +
           "Recorrente prevista não é dinheiro em conta.",
+      };
+    }
+    case "screen_companies": {
+      only(args, ["lens", "tickers", "min_traded", "limit"]);
+      if (args.lens !== undefined && (typeof args.lens !== "string" || !Object.hasOwn(lenses, args.lens))) {
+        throw new ToolInputError(`lens deve ser ${Object.keys(lenses).join(", ")}.`);
+      }
+      const limit = args.limit === undefined ? 15 : number(args.limit, "limit", 1, 50);
+      if (!Number.isInteger(limit)) throw new ToolInputError("limit deve ser um número inteiro.");
+      const least = args.min_traded === undefined ? 1e6 : number(args.min_traded, "min_traded", 0, 1e9);
+      const asked = args.tickers;
+      if (asked !== undefined && (!Array.isArray(asked) || !asked.length || asked.length > 20 ||
+        asked.some((t) => typeof t !== "string" || !/^[A-Za-z][A-Za-z0-9]{3}\d{0,2}$/.test(t)))) {
+        throw new ToolInputError("tickers: de 1 a 20 códigos, como BBAS3.");
+      }
+      if (asked && args.lens) throw new ToolInputError("Escolha lens ou tickers, não os dois.");
+      let market;
+      try {
+        market = await (deps.openCompanies ?? openCompanies)(today);
+      } catch {
+        throw new ToolInputError("Os balanços ou os preços da B3 não vieram agora. Tente de novo em alguns minutos.");
+      }
+      const roots = asked ? new Set((asked as string[]).map((t) => t.slice(0, 4).toUpperCase())) : null;
+      const found = roots ? market.readings.filter((r) => roots.has(r.company.root)) : screen(market.readings, args.lens as string ?? null, least);
+      const pct = (v: number | null) => v === null ? null : Math.round(v * 1000) / 10;
+      const two = (v: number | null) => v === null ? null : Math.round(v * 100) / 100;
+      const mine = new Set(l.investments.filter((i) => i.archived !== 1 && text(i.ticker)).map((i) => text(i.ticker).slice(0, 4)));
+      return {
+        criterion: args.lens ? lenses[args.lens as string] : undefined, found: found.length, prices_of: market.day, sheets_read_on: market.built,
+        companies: found.slice(0, asked ? 20 : limit).map((r) => ({
+          ticker: r.ticker, name: r.company.name, sector: r.company.sector, price: r.price, traded_that_day: Math.round(r.traded),
+          market_value_millions: Math.round(r.value / 1000), price_to_earnings: two(r.pl), price_to_book: two(r.pvp),
+          return_on_equity_percent: pct(r.roe), net_margin_percent: pct(r.margin), net_debt_to_operating_profit: two(r.debt_ebit),
+          dividends_paid_12_months_percent: pct(r.dividend_yield), revenue_growth_a_year_percent: pct(r.growth),
+          years_with_profit: `${r.good_years} de ${r.told_years}`, balance_sheet_of: r.company.day,
+          in_portfolio: mine.has(r.company.root) || undefined, warnings: companyWarnings(r, today),
+        })),
+        not_found: roots ? [...roots].filter((x) => !found.some((r) => r.company.root === x)) : undefined,
+        note: "Fontes: CVM (DFP e ITR) e B3. P/L e margem usam o lucro de 12 meses dos controladores; dividendos são os pagos no caixa. Filtro por critérios conhecidos, não recomendação.",
       };
     }
     case "compare_fixed_income": {
