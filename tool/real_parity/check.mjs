@@ -48,5 +48,6 @@ for (const inv of expected.invoices) {
   if (!got && inv.total === 0 && inv.paid === 0) { pass++; continue; } // an empty old cycle is not listed
   check(`invoice ${inv.closing} total`, !!got && near(Math.round(got.total * 100), inv.total));
   check(`invoice ${inv.closing} paid`, !!got && near(Math.round(got.paid * 100), inv.paid));
+  check(`invoice ${inv.closing} remaining`, !!got && near(Math.round(got.remaining * 100), inv.remaining));
 }
 console.log(`REAL COPY: ${pass} passed, ${fail} failed (amounts not shown).`);

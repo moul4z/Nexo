@@ -20,7 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexo/database/database_platform.dart';
 import 'package:nexo/database/db_helper.dart';
 import 'package:nexo/providers/app_provider.dart';
-import 'package:nexo/services/billing_cycle.dart';
+import 'package:nexo/services/card_invoices.dart';
 import 'package:nexo/services/envelopes.dart';
 import 'package:nexo/services/financial_analysis.dart';
 import 'package:nexo/services/transaction_metadata_service.dart';
@@ -85,6 +85,13 @@ void main() {
     app.transactionMetadata = await TransactionMetadataService.instance
         .getForMany(app.transactions.map((t) => t.id));
     app.budgets = await DBHelper.getBudgets();
+    // A budget with a variable limit has its rule in the shared settings.
+    for (final r in rows['shared_settings']!) {
+      if (r['key'] == 'budgetRules') {
+        app.settings.budgetRules =
+            (jsonDecode(r['value'] as String) as Map).cast<String, dynamic>();
+      }
+    }
     app.savingsContributions = await DBHelper.getAllSavingsContributions();
 
     final now = DateTime.now();
@@ -154,38 +161,17 @@ void main() {
       'unassignedSpent': c(report.unassignedSpent),
     };
 
-    // Invoices like the "Pagar fatura" rule: purchases of the cycle (neutral
-    // ones out, adjustments in) minus payments keyed by the closing date.
+    // The invoices as the card screen shows them.
     final invoices = <Map<String, Object?>>[];
     for (final card in app.accounts.where((a) => a.type == 'credit')) {
-      var cycle = BillingCycle.forDate(now, card.statementDay, card.dueDay);
-      for (var k = 0; k < 3; k++) {
-        final key = d(cycle.end);
-        final purchases = (await db.rawQuery(
-                "SELECT COALESCE(SUM(CASE WHEN t.type = 'income' THEN -t.amount ELSE t.amount END), 0) AS total "
-                "FROM transactions t LEFT JOIN transaction_metadata m ON m.transaction_id = t.id "
-                "WHERE t.account_id = ? AND t.date >= ? AND t.date < ? "
-                "AND (COALESCE(m.exclude_from_spending, 0) = 0 OR m.source = 'opening_balance')",
-                [
-              card.id,
-              cycle.start.toIso8601String(),
-              cycle.until.toIso8601String()
-            ]))
-            .first['total'] as num;
-        final paid = (await db.rawQuery(
-                'SELECT COALESCE(SUM(amount), 0) AS total FROM card_invoice_payments WHERE card_id = ? AND cycle_end = ?',
-                [card.id, key]))
-            .first['total'] as num;
+      for (final i in (await CardInvoices.load(db, card)).invoices) {
         invoices.add({
           'card': card.id,
-          'closing': key,
-          'total': c(purchases.toDouble()),
-          'paid': c(paid.toDouble()),
+          'closing': d(i.cycle.end),
+          'total': c(i.purchases),
+          'paid': c(i.paid),
+          'remaining': c(i.due),
         });
-        cycle = BillingCycle.forDate(
-            cycle.start.subtract(const Duration(days: 1)),
-            card.statementDay,
-            card.dueDay);
       }
     }
 
@@ -200,6 +186,6 @@ void main() {
     // ignore: avoid_print
     print('schema $version; tables ${rows.length}; '
         'transactions ${rows['transactions']!.length}; budgets ${budgets.length}; '
-        'cards ${invoices.length ~/ 3}');
+        'invoices ${invoices.length}');
   });
 }
