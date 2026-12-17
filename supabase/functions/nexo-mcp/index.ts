@@ -156,6 +156,11 @@ const handler = createHandler({
       bankAccounts: async () => await rpc("nexo_mcp_bank_accounts", { p_connector_id: c.id }) as Record<string, unknown>[],
       linkBankAccount: async (accountId, nexoAccountId) =>
         await rpc("nexo_mcp_link_bank_account", { p_connector_id: c.id, p_account_id: accountId, p_nexo_account_id: nexoAccountId }) as number,
+      bankPositions: async () => await rpc("nexo_mcp_bank_positions", { p_connector_id: c.id }) as Record<string, unknown>[],
+      decideBankPosition: async (positionId, investmentId, ignored) =>
+        await rpc("nexo_mcp_decide_position", {
+          p_connector_id: c.id, p_position_id: positionId, p_nexo_investment_id: investmentId, p_ignored: ignored,
+        }) as number,
       cancel: async (id) => await rpc("nexo_mcp_cancel", { p_connector_id: c.id, p_id: id }) as { cancelled: boolean; status?: string },
       request: async (id) => await rpc("nexo_mcp_command", { p_connector_id: c.id, p_id: id }) as never,
       suggestions: async (limit) =>

@@ -1,7 +1,7 @@
 // Minimal Pluggy API client (read-only). Credentials come from Supabase
 // secrets set by the account owner; they never reach the app or logs.
 // No payment, Pix or transfer endpoint is called or exposed.
-import type { PluggyAccount, PluggyBill, PluggyTransaction } from "./normalize.ts";
+import type { PluggyAccount, PluggyBill, PluggyInvestment, PluggyTransaction } from "./normalize.ts";
 
 export class PluggyError extends Error {
   readonly status: number;
@@ -110,6 +110,21 @@ export class PluggyClient {
       query = body.next;
     }
     if (query) throw new PluggyError(507, true); // more pages than allowed in one run
+    return all;
+  }
+
+  /// Investment positions of a connection (cursor pagination). A partial
+  /// list is an error: what is missing would look sold.
+  async investments(itemId: string, maxPages = 20): Promise<PluggyInvestment[]> {
+    const all: PluggyInvestment[] = [];
+    let query: string | null = `?itemId=${encodeURIComponent(itemId)}`;
+    for (let page = 0; query && page < maxPages; page++) {
+      if (!query.startsWith("?")) throw new PluggyError(502, false);
+      const body = await this.get<{ results: PluggyInvestment[]; next: string | null }>(`/v2/investments${query}`);
+      all.push(...(body.results ?? []));
+      query = body.next;
+    }
+    if (query) throw new PluggyError(507, true);
     return all;
   }
 

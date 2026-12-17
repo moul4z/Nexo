@@ -1924,6 +1924,39 @@ await test('reconcile_account: what only the bank has, what only the Nexo has, a
   assert.equal(q.items.length, 0, 'reading never queues');
 });
 
+await test('bank investments: the same comparison as the app, and the decision of the person', async () => {
+  const { compareHoldings } = await import('../supabase/functions/nexo-mcp/bank_positions.ts');
+  const cases = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../test/fixtures/bank_positions_cases.json', import.meta.url), 'utf8'));
+  for (const c of cases) assert.deepEqual(compareHoldings(c.bank, c.nexo), c.checks, c.name);
+
+  const q = smartQueue();
+  const inv = (id, over) => ({ entity: 'investments', id, data: { id, name: id, asset_class: 'Ações', ticker: '', institution: '', price_micros: 10000000,
+    price_at: '2026-10-28T12:00:00.000Z', price_source: 'manual', archived: 0, currency: 'BRL', fx_micros: 1000000, yield_json: null, ...over } });
+  const l = { mainCurrency: 'BRL', accounts: [], categories: [], transactions: [], metadata: [], recurring: [], budgets: [], goals: [], contributions: [],
+    investments: [inv('a', { ticker: 'ABCD3', institution: 'BTG Pactual' }).data, inv('velho', { archived: 1 }).data],
+    investmentOperations: [{ id: 'o', investment_id: 'a', kind: 'opening', quantity: 8000000, cents: 8000, date: '2026-10-01T12:00:00.000Z', created_at: '2026-10-01T12:00:00.000Z' }],
+    settings: [], cardPayments: [], loans: [], loanPayments: [], lended: [], people: [], assets: [], wishlist: [], recurringEvents: [] };
+  assert.deepEqual((await pact(q, 'compare_bank_investments', {}, l)).positions, [], 'older server');
+  const row = (id, over) => ({ position_id: id, bank: 'BTG', type: 'EQUITY', subtype: 'STOCK', name: 'AÇÃO FICTÍCIA', ticker: 'ABCD3', currency: 'BRL',
+    quantity_micros: 10000000, gross_cents: 10000, net_cents: 10000, cost_cents: null, rate_index: null, rate: null, nexo_investment_id: null, ignored: false, ...over });
+  q.deps.bankPositions = async () => [row('p1'), row('p2', { type: 'FIXED_INCOME', subtype: 'CDB', ticker: null, name: 'CDB fictício', rate_index: 'cdi', rate: 110, cost_cents: 9000 })];
+  const { positions } = await pact(q, 'compare_bank_investments', {}, l);
+  assert.deepEqual(positions.map((p) => [p.state, p.name, p.bank_quantity, p.nexo_quantity]), [['missing', 'CDB fictício', 10, undefined], ['quantity', 'AÇÃO FICTÍCIA', 10, 8]]);
+  assert.deepEqual(positions[0].yield, { index: 'cdi', rate: 110 });
+  q.deps.bankPositions = async () => { throw new Error('rpc_404'); };
+  assert.deepEqual((await pact(q, 'compare_bank_investments', {}, l)).positions, []);
+  const decided = [];
+  q.deps.decideBankPosition = async (...a) => { decided.push(a); return a[0] === 'p2' ? 1 : 0; };
+  await pact(q, 'decide_bank_investment', { position_id: 'p2', investment_id: 'a' }, l);
+  await pact(q, 'decide_bank_investment', { position_id: 'p2', ignore: true }, l);
+  await pact(q, 'decide_bank_investment', { position_id: 'p2' }, l);
+  assert.deepEqual(decided, [['p2', 'a', false], ['p2', null, true], ['p2', null, false]]);
+  for (const bad of [{ position_id: 'p9' }, { position_id: 'p2', investment_id: 'velho' }, { position_id: 'p2', investment_id: 'a', ignore: true }]) {
+    await assert.rejects(pact(q, 'decide_bank_investment', bad, l), ToolInputError);
+  }
+  assert.equal(q.items.length, 0, 'nothing is queued: the portfolio does not change');
+});
+
 await test('bank accounts: the next due date is never a day that has passed', async () => {
   const q = smartQueue();
   const row = (extra) => ({ account_id: 'acc-3', bank: 'Banco A', type: 'CREDIT', name: 'Cartão', balance_cents: 30000,

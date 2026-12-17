@@ -105,6 +105,113 @@ export function toBillSnapshot(b: PluggyBill): BillSnapshot | null {
   };
 }
 
+/// An investment position as Pluggy returns it (GET /v2/investments).
+export interface PluggyInvestment {
+  id: string;
+  type: string;
+  subtype?: string | null;
+  name?: string | null;
+  code?: string | null;
+  issuer?: string | null;
+  currencyCode?: string | null;
+  quantity?: number | null;
+  amount?: number | null; // gross
+  balance?: number | null; // net
+  amountOriginal?: number | null;
+  rate?: number | null;
+  rateType?: string | null;
+  fixedAnnualRate?: number | null;
+  taxExempt?: boolean | null;
+  purchaseDate?: string | null;
+  issueDate?: string | null;
+  dueDate?: string | null;
+  date?: string | null;
+  status?: string | null;
+}
+
+/// What the app needs to compare a position with its portfolio. Owner names,
+/// tax numbers and security numbers are never read into it.
+export interface PositionSnapshot {
+  position_id: string;
+  type: string;
+  subtype: string;
+  name: string;
+  ticker: string | null;
+  issuer: string | null;
+  currency: string;
+  quantity_micros: number | null;
+  gross_cents: number;
+  net_cents: number | null;
+  cost_cents: number | null;
+  rate_index: "cdi" | "selic" | "pre" | "ipca" | null;
+  rate: number | null;
+  tax_exempt: boolean | null;
+  purchase_date: string | null;
+  due_date: string | null;
+  priced_on: string | null;
+}
+
+const positionTypes = new Set(["COE", "EQUITY", "ETF", "FIXED_INCOME", "MUTUAL_FUND", "SECURITY", "OTHER"]);
+const plain = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+/// The B3 ticker, from the code or the name; the fractional market (BBAS3F)
+/// is the same asset as BBAS3.
+function tickerOf(i: PluggyInvestment): string | null {
+  if (i.type !== "EQUITY" && i.type !== "ETF") return null;
+  for (const v of [i.code, i.name]) {
+    const m = /(?:^|[^A-Z0-9])([A-Z]{4}\d{1,2})F?(?![A-Z0-9])/.exec(String(v ?? "").toUpperCase());
+    if (m) return m[1];
+  }
+  return null;
+}
+
+/// How it earns. [rate] is the percent of the index (110% of the CDI) and
+/// [fixedAnnualRate] the yearly rate (prefixed, or above the inflation).
+/// Anything unclear is null: the app then keeps the price of the bank.
+function yieldOf(i: PluggyInvestment): Pick<PositionSnapshot, "rate_index" | "rate"> {
+  const none = { rate_index: null, rate: null };
+  if (i.type !== "FIXED_INCOME") return none;
+  const kind = String(i.rateType ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  const pct = typeof i.rate === "number" && i.rate > 0 ? i.rate : null;
+  const year = typeof i.fixedAnnualRate === "number" && i.fixedAnnualRate > 0 ? i.fixedAnnualRate : null;
+  const ok = (rate_index: "cdi" | "selic" | "pre" | "ipca", rate: number | null, max: number) =>
+    rate !== null && rate <= max ? { rate_index, rate } : none;
+  // "CDI + 2% a year" is not one of the four forms the Nexo calculates.
+  if (/CDI|DI\b/.test(kind)) return year ? none : ok("cdi", pct, 500);
+  if (/SELIC/.test(kind)) return year ? none : ok("selic", pct, 500);
+  if (/IPCA/.test(kind)) return ok("ipca", year, 100);
+  if (/PRE/.test(kind)) return ok("pre", year ?? pct, 100);
+  return none;
+}
+
+export function toPositionSnapshot(i: PluggyInvestment): PositionSnapshot | null {
+  if (!i.id || !/^[0-9A-Za-z-]{1,64}$/.test(i.id) || !positionTypes.has(i.type)) return null;
+  if (i.status === "TOTAL_WITHDRAWAL") return null;
+  const net = cents(i.balance), gross = cents(i.amount) ?? net;
+  if (gross === null || gross <= 0) return null;
+  const quantity = typeof i.quantity === "number" && i.quantity > 0 && i.quantity <= 1_000_000
+    ? Math.round(i.quantity * 1_000_000) : null;
+  const cost = cents(i.amountOriginal);
+  return {
+    position_id: i.id,
+    type: i.type,
+    subtype: plain(i.subtype, 40),
+    name: plain(i.name, 120) || "Investimento",
+    ticker: tickerOf(i),
+    issuer: plain(i.issuer, 120) || null,
+    currency: (plain(i.currencyCode, 3) || "BRL").toUpperCase(),
+    quantity_micros: quantity,
+    gross_cents: gross,
+    net_cents: net,
+    cost_cents: cost !== null && cost > 0 ? cost : null,
+    ...yieldOf(i),
+    tax_exempt: typeof i.taxExempt === "boolean" ? i.taxExempt : null,
+    purchase_date: isoDay(i.purchaseDate),
+    due_date: isoDay(i.dueDate),
+    priced_on: isoDay(i.date),
+  };
+}
+
 /// When the latest bank movement of this item reached Pluggy. A Meu Pluggy
 /// proxy item keeps `lastUpdatedAt` at its creation (it only mirrors the
 /// original connection), so the item date says nothing; the newest

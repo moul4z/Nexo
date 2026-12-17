@@ -1139,6 +1139,50 @@ try {
     }
     await user(A, tx => rpc(tx, 'nexo_mcp_revoke_connector', [synthetic.id]));
   });
+  await test('bank positions: kept per owner, the decision survives, what left the bank is hidden', async () => {
+    await db.exec(await readFile(new URL('../supabase/migrations/202612170001_bank_positions.sql', import.meta.url), 'utf8'));
+    const own = 'item-carteira-01';
+    // Room for one more connection (five at most).
+    for (const i of await user(B, tx => rpc(tx, 'nexo_pluggy_items', []))) await user(B, tx => rpc(tx, 'nexo_pluggy_remove_item', [i.item_id]));
+    await user(B, tx => rpc(tx, 'nexo_pluggy_add_item', [own, 'Banco da carteira']));
+    const pos = (id, over = {}) => ({ position_id: id, type: 'FIXED_INCOME', subtype: 'CDB', name: 'CDB fictício', ticker: null, issuer: null,
+      currency: 'BRL', quantity_micros: 1000000, gross_cents: 101000, net_cents: 100700, cost_cents: 100000, rate_index: 'cdi', rate: 110.5,
+      tax_exempt: false, purchase_date: '2026-11-03', due_date: null, priced_on: '2026-12-15', ...over });
+    const keep = (rows, owner = B) => service('nexo_pluggy_store_positions', [owner, own, JSON.stringify(rows)]);
+    const list = (who) => user(who, tx => rpc(tx, 'nexo_pluggy_positions', []));
+    const decide = (who, ...args) => user(who, tx => rpc(tx, 'nexo_pluggy_decide_position', args));
+    await keep([pos('p1'), pos('p2', { type: 'EQUITY', subtype: 'STOCK', ticker: 'ABCD3', gross_cents: 5000, rate_index: null, rate: null })]);
+    let rows = await list(B);
+    assert.deepEqual(rows.map((r) => [r.position_id, r.bank, r.ticker, Number(r.rate)]), [['p1', 'Banco da carteira', null, 110.5], ['p2', 'Banco da carteira', 'ABCD3', 0]]);
+    assert.deepEqual(await list(A), []);
+    await decide(B, 'p1', 'inv-1', false);
+    await decide(B, 'p2', null, true);
+    await keep([pos('p1', { gross_cents: 102000 })]);
+    rows = await list(B);
+    assert.deepEqual(rows.map((r) => [r.position_id, r.gross_cents, r.nexo_investment_id]), [['p1', 102000, 'inv-1']]);
+    await keep([pos('p1'), pos('p2')]);
+    assert.equal((await list(B)).find((r) => r.position_id === 'p2').ignored, true, 'back in the bank, the decision is still there');
+    // Linked is never ignored at the same time; null on both undoes it.
+    await decide(B, 'p2', 'inv-2', true);
+    assert.equal((await list(B)).find((r) => r.position_id === 'p2').ignored, false);
+    await decide(B, 'p2', null, false);
+    assert.equal((await list(B)).find((r) => r.position_id === 'p2').nexo_investment_id, null);
+    await denies(() => decide(A, 'p1', 'x', false), '22023');
+    await denies(() => decide(B, 'p1', '', false), '22023');
+    await denies(() => keep([pos('p1')], A), '42501');
+    await denies(() => service('nexo_pluggy_store_positions', [B, own, '{}']), '22023');
+    await denies(() => user(B, tx => rpc(tx, 'nexo_pluggy_store_positions', [B, own, '[]'])), '42501');
+    await denies(() => user(null, tx => rpc(tx, 'nexo_pluggy_positions', []), 'anon'), '42501');
+    await denies(() => user(B, tx => tx.query('select * from nexo_pluggy_private.positions')), '42501');
+    // The assistant reads them only through a live connector of the real data of the same person.
+    const real = (await db.query(`select k.id, k.owner_id from nexo_mcp_private.connectors k join nexo_sync_lab_private.datasets d
+      on d.id = k.dataset_id and not d.synthetic_only where k.revoked_at is null limit 1`)).rows[0];
+    if (real) assert.equal((await service('nexo_mcp_bank_positions', [real.id])).length, real.owner_id === B ? 2 : 0);
+    assert.deepEqual(await service('nexo_mcp_bank_positions', [randomUUID()]), []);
+    await denies(() => user(B, tx => rpc(tx, 'nexo_mcp_bank_positions', [randomUUID()])), '42501');
+    await user(B, tx => rpc(tx, 'nexo_pluggy_remove_item', [own]));
+    assert.deepEqual(await list(B), [], 'removing the bank removes its positions');
+  });
   await test('security sweep: no table of any Nexo schema is readable by another person or anonymously', async () => {
     const tables = (await db.query(`select table_schema, table_name from information_schema.tables
       where table_type = 'BASE TABLE' and (table_schema like 'nexo%' or table_schema = 'public')`)).rows;

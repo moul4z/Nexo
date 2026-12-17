@@ -3,7 +3,8 @@
 // merge rules. Read-only towards Pluggy; never creates money in the ledger.
 import {
   type AccountSnapshot, type BillSnapshot, type ItemHealth, latestMovementAt, isSkip, itemHealth, merge, type PluggyAccount,
-  type PluggyBill, type PluggyTransaction, type Suggestion, toAccountSnapshot, toBillSnapshot, toSuggestion,
+  type PluggyBill, type PluggyInvestment, type PluggyTransaction, type PositionSnapshot, type Suggestion, toAccountSnapshot,
+  toBillSnapshot, toPositionSnapshot, toSuggestion,
 } from "./normalize.ts";
 import { PluggyError } from "./pluggy.ts";
 
@@ -13,6 +14,8 @@ export interface Source {
   transactions(accountId: string, dateFrom: string): Promise<PluggyTransaction[]>;
   /// Official invoices of a card (optional).
   bills?(accountId: string): Promise<PluggyBill[]>;
+  /// Investment positions of the connection (optional).
+  investments?(itemId: string): Promise<PluggyInvestment[]>;
 }
 
 export interface StoredItem { item_id: string; label: string; last_fetch_at: string | null }
@@ -27,6 +30,8 @@ export interface Store {
   accounts?(owner: string, itemId: string, updatedAt: string | null, rows: AccountSnapshot[]): Promise<void>;
   /// Official invoices of one card; the bank's list replaces the kept one.
   bills?(owner: string, accountId: string, rows: BillSnapshot[]): Promise<void>;
+  /// Investment positions of the item; what is missing is no longer held.
+  positions?(owner: string, itemId: string, rows: PositionSnapshot[]): Promise<void>;
   /// After a complete read: pending movements of these accounts, inside the
   /// period, that the bank no longer returns are marked (never deleted);
   /// the ones it returns again are unmarked. Returns how many were marked.
@@ -42,6 +47,8 @@ export interface ItemResult {
   skipped: number;
   /// Official invoices read per card, or the error code. Never amounts.
   bills?: (number | string)[];
+  /// Investment positions read, or the error code. Never amounts.
+  positions?: number | string;
   /// Pending movements the bank stopped returning in this read.
   vanished?: number;
 }
@@ -80,6 +87,8 @@ export async function syncOwner(owner: string, source: Source, store: Store,
     let skipped = 0;
     const bills: (number | string)[] = [];
     const cardBills = new Map<string, BillSnapshot[]>();
+    let held: PositionSnapshot[] | null = null;
+    let positions: number | string | undefined;
     try {
       const raw = await source.item(item.item_id);
       health = itemHealth(raw as Parameters<typeof itemHealth>[0], now);
@@ -108,6 +117,18 @@ export async function syncOwner(owner: string, source: Source, store: Store,
           seen.push(s.external_id);
           if (isSkip(s)) skipped++;
           else incoming.push(s);
+        }
+      }
+      // A lapsed authorization answers with empty lists: that is not a sale.
+      if (source.investments && health.state !== "reconnect") {
+        try {
+          held = (await source.investments(item.item_id)).map(toPositionSnapshot)
+            .filter((p): p is PositionSnapshot => p !== null);
+          positions = held.length;
+        } catch (error) {
+          // Like the invoices: a comparison, never required.
+          held = null;
+          positions = failureCode(error);
         }
       }
     } catch (error) {
@@ -148,6 +169,13 @@ export async function syncOwner(owner: string, source: Source, store: Store,
       if (store.accounts) await store.accounts(owner, item.item_id, updatedAt, snapshots);
       // After the accounts: each bill belongs to a stored card.
       if (store.bills) for (const [accountId, rows] of cardBills) await store.bills(owner, accountId, rows);
+      if (store.positions && held) {
+        try {
+          await store.positions(owner, item.item_id, held);
+        } catch {
+          positions = "não guardadas";
+        }
+      }
       // Every account of the item was read in full (a partial page throws
       // above), so what is missing from this answer is really missing.
       let vanished: number | undefined;
@@ -160,7 +188,7 @@ export async function syncOwner(owner: string, source: Source, store: Store,
       }
       results.push({
         item_id: item.item_id, label: item.label, health, fetched: true, written, skipped,
-        bills: bills.length ? bills : undefined, vanished: vanished || undefined,
+        bills: bills.length ? bills : undefined, vanished: vanished || undefined, positions,
       });
     } catch (error) {
       // Read, but not kept (the database refused or did not answer): the

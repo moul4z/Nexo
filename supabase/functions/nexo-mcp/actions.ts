@@ -32,6 +32,8 @@ export interface ActionDeps {
   recent?(limit: number): Promise<Record<string, unknown>[]>;
   bankAccounts?(): Promise<Record<string, unknown>[]>;
   linkBankAccount?(accountId: string, nexoAccountId: string | null): Promise<number>;
+  bankPositions?(): Promise<Record<string, unknown>[]>;
+  decideBankPosition?(positionId: string, investmentId: string | null, ignored: boolean): Promise<number>;
   suggestions(limit: number): Promise<Record<string, unknown>[]>;
   /// Bank movements of a period, pending or decided (newer servers only).
   bankMovements?(fromMs: number, toMs: number): Promise<Record<string, unknown>[]>;

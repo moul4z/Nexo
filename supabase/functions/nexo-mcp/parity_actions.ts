@@ -3,6 +3,7 @@
 // changes are requests the app applies through the same calls as its
 // screens. Batch changes have a dry run, and every recorded request can be
 // undone (undo_request).
+import { type BankHolding, compareHoldings } from "./bank_positions.ts";
 import { yieldArg, yieldField } from "./fixed_income.ts";
 import {
   analyze, cents, currencyOf, day, isCalendarDay, isNeutral, type Ledger, meta, metadataIndex, money, num, recurringCents,
@@ -26,6 +27,9 @@ export interface ParityDeps {
   recent?(limit: number): Promise<Record<string, unknown>[]>;
   /// Open Finance accounts with official card invoices (absent: older server).
   bankAccounts?(): Promise<Record<string, unknown>[]>;
+  /// Investment positions the banks report, and what the person decided.
+  bankPositions?(): Promise<Record<string, unknown>[]>;
+  decideBankPosition?(positionId: string, investmentId: string | null, ignored: boolean): Promise<number>;
   linkBankAccount?(accountId: string, nexoAccountId: string | null): Promise<number>;
   /// Bank movements still pending (absent: nothing is known about them here).
   suggestions?(limit: number): Promise<Record<string, unknown>[]>;
@@ -66,7 +70,7 @@ const filterProps = {
 
 export const readOnlyParity = new Set(["describe_app_capabilities", "get_spending_types", "get_settings",
   "list_requests", "get_import_rules", "get_monthly_trend", "get_net_worth", "get_cash_projection", "simulate_cash",
-  "get_spending_breakdown", "get_bank_accounts", "reconcile_account"]);
+  "get_spending_breakdown", "get_bank_accounts", "reconcile_account", "compare_bank_investments"]);
 
 export const parityActions: (ToolDefinition & { destructive?: boolean })[] = [
   {
@@ -295,6 +299,16 @@ export const parityActions: (ToolDefinition & { destructive?: boolean })[] = [
     name: "get_bank_accounts", title: "Saldo do banco × Nexo",
     description: "Contas do Open Finance: saldo informado pelo banco, limite e faturas oficiais dos cartões, a conta do Nexo vinculada e a diferença para o saldo do Nexo (soma de várias contas do banco quando vinculadas à mesma). Para acertar, use adjust_account_balance.",
     inputSchema: obj({}),
+  },
+  {
+    name: "compare_bank_investments", title: "Carteira × bancos",
+    description: "Compara os investimentos do Nexo com as posições que os bancos informam no Open Finance: o que bate, quantidade ou valor diferente, o que está no banco e não no Nexo e o que só o Nexo tem. Só leitura. Corretora que a pessoa não conectou não aparece.",
+    inputSchema: obj({}),
+  },
+  {
+    name: "decide_bank_investment", title: "Ligar posição do banco",
+    description: "Diz o que é uma posição do banco (position_id de compare_bank_investments): investment_id liga a um investimento do Nexo, ignore: true deixa de cobrar (por exemplo, dinheiro que já está numa conta ou objetivo do Nexo), e os dois vazios desfazem. Não cria investimento nem mexe em saldo.",
+    inputSchema: obj({ position_id: { type: "string", minLength: 1, maxLength: 64 }, investment_id: idField, ignore: { type: "boolean" } }, ["position_id"]),
   },
   {
     name: "reconcile_account", title: "Conferir conta com o banco",
@@ -598,7 +612,7 @@ export async function callParityAction(name: string, rawArgs: unknown, l: Ledger
           empréstimos: { read: ["get_loans"], write: ["add_loan", "update_loan", "delete_loan", "pay_loan_installment", "skip_loan_installment", "delete_loan_payment"] },
           emprestado_e_devido: { read: ["get_lended"], write: ["add_lended", "update_lended", "settle_lended", "delete_lended", "update_person", "delete_person"] },
           bens_e_desejos: { read: ["get_assets", "get_wishlist"], write: ["add_asset", "update_asset", "delete_asset", "add_wishlist_item", "update_wishlist_item", "delete_wishlist_item"] },
-          open_finance: { read: ["list_suggestions", "get_bank_sync_status", "get_import_rules", "get_bank_accounts", "reconcile_account"], write: ["confirm_suggestion", "confirm_suggestion_as_transfer", "link_suggestion", "ignore_suggestions", "save_import_rule", "delete_import_rule", "refresh_bank_data", "link_bank_account"] },
+          open_finance: { read: ["list_suggestions", "get_bank_sync_status", "get_import_rules", "get_bank_accounts", "reconcile_account", "compare_bank_investments"], write: ["decide_bank_investment", "confirm_suggestion", "confirm_suggestion_as_transfer", "link_suggestion", "ignore_suggestions", "save_import_rule", "delete_import_rule", "refresh_bank_data", "link_bank_account"] },
           configurações: { read: ["get_settings"], write: ["set_setting", "set_spending_targets"] },
           análises: { read: ["get_financial_summary", "get_spending_by_category", "get_spending_breakdown", "get_monthly_trend", "get_net_worth", "get_cash_projection", "simulate_cash"] },
           panorama: { read: ["get_overview", "check_balances", "compare_purchase", "get_yearly_revenue", "plan_contribution"] },
@@ -1226,6 +1240,72 @@ export async function callParityAction(name: string, rawArgs: unknown, l: Ledger
         }),
         note: "Saldos do banco são da última leitura do Open Finance (data_until). A fatura oficial é a do banco; a do Nexo segue a regra do fechamento (get_card_invoices).",
       };
+    }
+    case "compare_bank_investments": {
+      only(args, []);
+      let rows: Record<string, unknown>[] | null = null;
+      try {
+        rows = deps.bankPositions ? await deps.bankPositions() : null;
+      } catch {
+        // A server without the migration.
+      }
+      if (!rows) return { positions: [], note: "O servidor ainda não informa os investimentos dos bancos." };
+      const assets = l.investments.filter((i) => i.archived !== 1);
+      const held = new Map(assets.map((i) => [text(i.id), { row: i, at: position(i, l.investmentOperations) }]));
+      const byId = new Map(rows.map((r) => [text(r.position_id), r]));
+      const checks = compareHoldings(rows as unknown as BankHolding[], assets.map((i) => {
+        const at = held.get(text(i.id))!.at;
+        return { id: text(i.id), ticker: text(i.ticker), institution: text(i.institution), quantity_micros: at.quantity, value_cents: at.value };
+      }));
+      const says = {
+        same: "Bate com o banco.",
+        quantity: "Quantidade diferente: falta registrar compra, venda ou evento (record_investment_operation, record_investment_event).",
+        value: "Valor diferente: confira aportes e resgates; se a operação estiver toda lá, update_investment_price acerta o valor.",
+        missing: "Está no banco e não no Nexo: pergunte à pessoa. Se for novo, add_investment sem cash_account_id (não mexe em saldo) e depois decide_bank_investment; se já estiver numa conta ou objetivo do Nexo, decide_bank_investment com ignore, para não contar duas vezes.",
+        ignored: "A pessoa escolheu não acompanhar.",
+        only_nexo: "Só no Nexo: o banco conectado não mostra. Pode ter sido vendido, vencido ou estar em outra corretora.",
+      };
+      return {
+        positions: checks.map((c) => {
+          const mine = c.investment ? held.get(c.investment)! : null;
+          const theirs = c.positions.map((id) => byId.get(id)!);
+          const units = theirs.reduce((s, r) => s + num(r.quantity_micros), 0);
+          return {
+            state: c.state, position_ids: c.positions.length ? c.positions : undefined,
+            bank: theirs.length ? [...new Set(theirs.map((r) => text(r.bank)))].join(" + ") : undefined,
+            name: theirs.length ? text(theirs[0].name) : text(mine!.row.name), ticker: theirs[0]?.ticker ?? undefined,
+            type: theirs[0]?.subtype || undefined,
+            bank_quantity: units ? units / 1e6 : undefined,
+            bank_gross: theirs.length ? money(theirs.reduce((s, r) => s + num(r.gross_cents), 0)) : undefined,
+            bank_net: theirs.length && theirs.every((r) => typeof r.net_cents === "number")
+              ? money(theirs.reduce((s, r) => s + num(r.net_cents), 0)) : undefined,
+            invested: theirs.length === 1 && typeof theirs[0].cost_cents === "number" ? money(num(theirs[0].cost_cents)) : undefined,
+            yield: theirs[0]?.rate_index ? { index: theirs[0].rate_index, rate: Number(theirs[0].rate) } : undefined,
+            purchase_date: theirs[0]?.purchase_date ?? undefined, due_date: theirs[0]?.due_date ?? undefined,
+            priced_on: theirs[0]?.priced_on ?? undefined, currency: theirs[0]?.currency ?? undefined,
+            investment_id: c.investment ?? undefined, nexo_name: mine ? text(mine.row.name) : undefined,
+            nexo_quantity: mine ? mine.at.quantity / 1e6 : undefined, nexo_value: mine ? money(mine.at.value) : undefined,
+            hint: says[c.state],
+          };
+        }),
+        note: rows.length
+          ? "Valores do banco na moeda da posição, da última leitura do Open Finance (priced_on). Nada entra na carteira sozinho."
+          : "Nenhum banco conectado informou investimentos. Corretora nova se conecta no Meu Pluggy, e o item entra em Sincronizar dispositivos.",
+      };
+    }
+    case "decide_bank_investment": {
+      only(args, ["position_id", "investment_id", "ignore"]);
+      const id = str(args, "position_id", 64)!;
+      if (args.ignore !== undefined && typeof args.ignore !== "boolean") throw new ToolInputError("ignore deve ser true ou false.");
+      const target = args.investment_id === undefined || args.investment_id === null ? null : str(args, "investment_id", 128)!;
+      if (target && args.ignore === true) throw new ToolInputError("Escolha investment_id ou ignore, não os dois.");
+      const asset = target ? find(l.investments, target) : undefined;
+      if (target && (!asset || asset.archived === 1)) throw new ToolInputError("Investimento não encontrado. Use get_investments.");
+      if (!deps.decideBankPosition) throw new ToolInputError("O servidor ainda não informa os investimentos dos bancos.");
+      if (!await deps.decideBankPosition(id, target, args.ignore === true)) {
+        throw new ToolInputError("Posição não encontrada. Use compare_bank_investments.");
+      }
+      return { message: target ? `Ligada a ${text(asset!.name)}. Nada mudou na carteira.` : args.ignore === true ? "Não será mais cobrada." : "Decisão desfeita." };
     }
     case "link_bank_account": {
       only(args, ["account_id", "nexo_account_id"]);

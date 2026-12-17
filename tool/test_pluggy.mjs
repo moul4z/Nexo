@@ -1,7 +1,7 @@
 // Tests for the Pluggy client and normalizer: `node tool/test_pluggy.mjs`.
 // Synthetic objects shaped by api.pluggy.ai/oas3.json; no network, no keys.
 import assert from 'node:assert/strict';
-import { isSkip, latestMovementAt, itemHealth, merge, toAccountSnapshot, toBillSnapshot, toSuggestion } from '../supabase/functions/pluggy-sync/normalize.ts';
+import { isSkip, latestMovementAt, itemHealth, merge, toAccountSnapshot, toBillSnapshot, toPositionSnapshot, toSuggestion } from '../supabase/functions/pluggy-sync/normalize.ts';
 import { PluggyClient, PluggyError } from '../supabase/functions/pluggy-sync/pluggy.ts';
 
 let passed = 0;
@@ -471,6 +471,47 @@ await test('A4: a pending purchase the bank stopped returning is marked, never d
   store.vanish = async () => { throw new Error('rpc_404'); };
   const [old] = await syncOwner('owner', source([pending('b')]), store, { now: new Date(now.getTime() + 8 * 3600000) });
   assert.deepEqual([old.fetched, old.vanished], [true, undefined]);
+});
+
+await test('positions: what is kept of an investment, and what is not', () => {
+  const stock = toPositionSnapshot({ id: 'p1', type: 'EQUITY', subtype: 'STOCK', code: 'ABCD3F', name: 'ACAO FICTICIA ON', quantity: 8,
+    amount: 120.4, balance: 120.4, currencyCode: 'BRL', owner: 'Pessoa Fictícia', number: '999', date: '2026-12-15T03:00:00.000Z', status: 'ACTIVE' });
+  assert.deepEqual([stock.ticker, stock.quantity_micros, stock.gross_cents, stock.priced_on], ['ABCD3', 8000000, 12040, '2026-12-15']);
+  assert.ok(!JSON.stringify(stock).includes('Pessoa') && !JSON.stringify(stock).includes('999'), 'no owner or security number');
+  assert.equal(toPositionSnapshot({ id: 'p', type: 'ETF', name: 'FUNDO WXYZ11 CI', amount: 10 }).ticker, 'WXYZ11');
+  const cdb = (over = {}) => toPositionSnapshot({ id: 'c', type: 'FIXED_INCOME', subtype: 'CDB', name: 'CDB  Banco', amount: 1010, balance: 1007.5,
+    amountOriginal: 1000, rate: 110, rateType: 'CDI', purchaseDate: '2026-11-03T00:00:00.000Z', dueDate: '2028-11-03T00:00:00.000Z', ...over });
+  assert.deepEqual([cdb().rate_index, cdb().rate, cdb().net_cents, cdb().cost_cents, cdb().ticker], ['cdi', 110, 100750, 100000, null]);
+  assert.deepEqual([cdb({ rateType: 'PRÉ-FIXADO', rate: null, fixedAnnualRate: 13.5 }).rate_index, cdb({ rateType: 'IPCA', fixedAnnualRate: 6 }).rate], ['pre', 6]);
+  assert.equal(cdb({ fixedAnnualRate: 2 }).rate_index, null, 'CDI + 2% a year is not guessed');
+  assert.equal(cdb({ rateType: null }).rate_index, null);
+  for (const gone of [{ status: 'TOTAL_WITHDRAWAL' }, { amount: 0 }, { id: 'a b' }, { type: 'NOVO' }]) assert.equal(cdb(gone), null);
+  assert.equal(cdb({ amount: null }).gross_cents, 100750, 'without the gross amount, the balance');
+});
+
+await test('positions: every page is read, and a failure never looks like a sale', async () => {
+  const pages = fakeApi((url) => url.endsWith('/auth') ? json({ apiKey: 'k' }) : url.includes('after=2')
+    ? json({ results: [{ id: 'p2' }], next: null }) : json({ results: [{ id: 'p1' }], next: '?itemId=item-1&after=2' }));
+  assert.deepEqual((await new PluggyClient('id', 'secret', pages.fetcher, 'https://api.example').investments('item-1')).map((p) => p.id), ['p1', 'p2']);
+  const endless = fakeApi((url) => url.endsWith('/auth') ? json({ apiKey: 'k' }) : json({ results: [], next: '?after=1' }));
+  await assert.rejects(new PluggyClient('id', 'secret', endless.fetcher, 'https://api.example').investments('item-1', 3), (e) => e.status === 507);
+  const store = fakeStore([{ item_id: 'item-1', label: 'Banco', last_fetch_at: null }]);
+  const kept = [];
+  store.positions = async (_o, itemId, rows) => { kept.push([itemId, rows.map((r) => r.position_id)]); };
+  const holding = { id: 'p1', type: 'EQUITY', name: 'ABCD3', amount: 10 };
+  const at = (h) => ({ now: new Date(now.getTime() + h * 3600000) });
+  const [ok] = await syncOwner('owner', { ...source([]), investments: async () => [holding, { id: 'p2', type: 'EQUITY', amount: 0 }] }, store, at(0));
+  assert.deepEqual([ok.positions, kept], [1, [['item-1', ['p1']]]]);
+  // Pluggy refused: the movements are read, the positions stay as they were.
+  const [bad] = await syncOwner('owner', { ...source([tx({ id: 'x' })]), investments: async () => { throw new PluggyError(500, true); } }, store, at(2));
+  assert.deepEqual([bad.fetched, bad.written, bad.positions, kept.length], [true, 1, 'pluggy_500', 1]);
+  // A lapsed authorization answers with empty lists.
+  await syncOwner('owner', { ...source([], { status: 'LOGIN_ERROR' }), investments: async () => [] }, store, at(4));
+  assert.equal(kept.length, 1);
+  // A server without the function keeps working.
+  store.positions = async () => { throw new Error('rpc_404'); };
+  const [old] = await syncOwner('owner', { ...source([]), investments: async () => [holding] }, store, at(6));
+  assert.deepEqual([old.fetched, old.positions], [true, 'não guardadas']);
 });
 
 console.log(`PLUGGY: ${passed} tests passed; synthetic data only.`);

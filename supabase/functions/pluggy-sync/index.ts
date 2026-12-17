@@ -63,6 +63,9 @@ const store: Store = {
       // Same: official invoices are a check, never required.
     }
   },
+  positions: async (owner, itemId, rows) => {
+    await rpc("nexo_pluggy_store_positions", { p_owner: owner, p_item_id: itemId, p_positions: rows });
+  },
   vanish: async (owner, itemId, accountIds, seen, fromMs) =>
     await rpc("nexo_pluggy_vanish", {
       p_owner: owner, p_item_id: itemId, p_account_ids: accountIds, p_seen: seen, p_from_ms: fromMs,

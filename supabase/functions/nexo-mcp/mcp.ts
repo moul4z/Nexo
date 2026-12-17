@@ -103,7 +103,8 @@ export const instructions =
   "allocationTargets guarda a carteira desejada e plan_contribution divide um aporte por ela. accountChecks diz até que dia cada conta " +
   "bateu com o banco: mudar algo antes disso pode desfazer a conferência, avise. Essas configurações mudam com set_setting, sempre com o " +
   "mapa inteiro. Aposta: lance o que foi apostado como gasto e o prêmio como " +
-  "reembolso na mesma categoria, para a análise mostrar o resultado real, nunca como renda.";
+  "reembolso na mesma categoria, para a análise mostrar o resultado real, nunca como renda. compare_bank_investments compara a carteira " +
+  "com as posições que os bancos conectados informam; nada entra sozinho: pergunte antes de cadastrar, porque uma caixinha pode já estar numa conta do Nexo.";
 
 type Json = Record<string, unknown>;
 const rpcError = (id: unknown, code: number, message: string) => ({
