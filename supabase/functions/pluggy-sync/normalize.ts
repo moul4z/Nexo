@@ -212,6 +212,59 @@ export function toPositionSnapshot(i: PluggyInvestment): PositionSnapshot | null
   };
 }
 
+/// A movement of an investment (GET /v2/investments/{id}/transactions).
+export interface PluggyInvestmentMovement {
+  id: string;
+  type: string;
+  quantity?: number | null;
+  amount?: number | null;
+  netAmount?: number | null;
+  date?: string | null;
+  tradeDate?: string | null;
+  brokerageNumber?: string | null;
+  expenses?: Record<string, unknown> | null;
+}
+
+/// What the app needs to tell a purchase, a sale or an income it does not
+/// have yet. The amount is the one that moved in the account.
+export interface MovementSnapshot {
+  movement_id: string;
+  position_id: string;
+  kind: "buy" | "sell" | "income" | "amortization";
+  name: string;
+  ticker: string | null;
+  currency: string;
+  quantity_micros: number | null;
+  net_cents: number;
+  fees_cents: number;
+  moved_on: string;
+  note: string | null;
+}
+
+const movementKinds: Record<string, MovementSnapshot["kind"]> = {
+  BUY: "buy", SELL: "sell", INTEREST: "income", AMORTIZATION: "amortization",
+};
+
+/// Null for what is not one of the four (a tax or a transfer is already in
+/// the others, or moves no money) and for what came without its essentials.
+export function toMovementSnapshot(m: PluggyInvestmentMovement, i: PluggyInvestment): MovementSnapshot | null {
+  const kind = movementKinds[m.type], day = isoDay(m.date) ?? isoDay(m.tradeDate);
+  if (!kind || !day || !m.id || !/^[0-9A-Za-z-]{1,64}$/.test(m.id) || !/^[0-9A-Za-z-]{1,64}$/.test(i.id ?? "")) return null;
+  // iofProvision is not charged yet.
+  const fees = Object.entries(m.expenses ?? {}).reduce((s, [k, v]) => k === "iofProvision" ? s : s + Math.abs(cents(v) ?? 0), 0);
+  const gross = cents(m.amount), told = cents(m.netAmount);
+  const net = told !== null && told !== 0 ? Math.abs(told)
+    : gross === null ? null : kind === "buy" ? Math.abs(gross) + fees : Math.abs(gross) - fees;
+  if (net === null || net <= 0) return null;
+  const units = typeof m.quantity === "number" ? Math.abs(m.quantity) : 0;
+  return {
+    movement_id: m.id, position_id: i.id, kind, name: plain(i.name, 120) || "Investimento", ticker: tickerOf(i),
+    currency: (plain(i.currencyCode, 3) || "BRL").toUpperCase(),
+    quantity_micros: units > 0 && units <= 1_000_000 ? Math.round(units * 1_000_000) : null,
+    net_cents: net, fees_cents: fees, moved_on: day, note: plain(m.brokerageNumber, 40) || null,
+  };
+}
+
 /// When the latest bank movement of this item reached Pluggy. A Meu Pluggy
 /// proxy item keeps `lastUpdatedAt` at its creation (it only mirrors the
 /// original connection), so the item date says nothing; the newest
@@ -406,6 +459,8 @@ export interface ItemHealth {
   /// How the last reading of the investments went: how many the bank sent
   /// and how many are held now, or the error code. Never names or amounts.
   investments?: { found: number; held: number } | { error: string };
+  /// The same for their purchases, sales and income.
+  movements?: { found: number } | { error: string };
 }
 
 export function itemHealth(item: {

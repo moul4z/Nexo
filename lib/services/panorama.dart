@@ -4,6 +4,7 @@ import '../utils/finance_input.dart';
 import 'card_invoices.dart';
 import 'cash_forecast.dart';
 import 'mei_year.dart';
+import 'pluggy_inbox.dart';
 import 'notification_inbox.dart';
 import 'planning_rules.dart';
 import 'reminder_planner.dart';
@@ -68,6 +69,7 @@ class Panorama {
             convert: app.convertToMain),
         invoicePayments: payments,
         toReview: (await NotificationInbox.pending()).length,
+        missingTrades: await PluggyInbox.missingTrades(),
         money: money);
   }
 
@@ -78,6 +80,7 @@ class Panorama {
       required CashForecast forecast,
       required List<Map<String, dynamic>> invoicePayments,
       required int toReview,
+      int missingTrades = 0,
       required String Function(double) money}) {
     final today = DateTime(now.year, now.month, now.day);
     final areas = <PanoramaArea>[];
@@ -270,12 +273,16 @@ class Panorama {
         : PanoramaArea(
             'investments',
             'Investimentos',
-            maturing.isEmpty ? AreaLevel.good : AreaLevel.look,
+            maturing.isEmpty && missingTrades == 0
+                ? AreaLevel.good
+                : AreaLevel.look,
             money(invested),
-            maturing.isEmpty
-                ? ptCount(positions.length, 'investimento na carteira',
-                    'investimentos na carteira')
-                : '${maturing.first.investment.name} vence em ${ptDate(maturing.first.investment.earns!.maturity!)}.'));
+            missingTrades > 0
+                ? '${ptCount(missingTrades, 'movimento da corretora', 'movimentos da corretora')} para registrar em Carteira e bancos.'
+                : maturing.isEmpty
+                    ? ptCount(positions.length, 'investimento na carteira',
+                        'investimentos na carteira')
+                    : '${maturing.first.investment.name} vence em ${ptDate(maturing.first.investment.earns!.maturity!)}.'));
 
     // Other goals.
     final goals = [

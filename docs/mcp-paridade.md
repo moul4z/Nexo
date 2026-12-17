@@ -66,6 +66,8 @@ Legenda: **ok** cobre o que a tela faz, com os mesmos números e as mesmas regra
 | "No banco está X": conferir vários saldos e a fatura | check_balances (só leitura) | ok | 1.20: diferença por conta, o que explica e o que sobra |
 | Vincular conta do banco | link_bank_account | ok | não mexe em saldo |
 | Comparar a carteira com os bancos | compare_bank_investments | ok | posições do Open Finance; só leitura |
+| Compras, vendas e proventos da corretora que faltam | compare_bank_trades | ok | 1.21: Open Finance, 13 meses; só leitura, registrar é record_investment_operation |
+| Deixar de fora um movimento da corretora | ignore_bank_trade | ok | não mexe na carteira |
 | Ligar ou deixar de fora uma posição do banco | decide_bank_investment | ok | não cria investimento; trazer é add_investment sem conta |
 | Fatura do cartão com extrato | get_card_invoices (`include_transactions`) | ok | compra no dia do fechamento vai para a seguinte |
 | Fatura oficial do banco ao lado | get_bank_accounts | ok | |

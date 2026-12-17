@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../database/db_helper.dart';
 import 'balance_check.dart';
+import '../investments/investment_repository.dart';
 import '../investments/quote_refresh.dart';
+import 'bank_movements.dart';
 import 'bank_positions.dart';
 import '../sync/supabase_auth.dart';
 import '../sync/sync_config.dart';
@@ -94,7 +97,17 @@ abstract interface class BankPositionSource {
       {String? investmentId, bool ignored = false});
 }
 
-class SupabasePluggyRemote implements PluggyRemote, BankPositionSource {
+/// Purchases, sales and income of those positions. Apart because an older
+/// server does not have it either.
+abstract interface class BankMovementSource {
+  Future<List<BankMovement>> movements();
+
+  /// Already registered, or does not matter; false asks for it again.
+  Future<void> ignoreMovements(List<String> ids, {bool ignored = true});
+}
+
+class SupabasePluggyRemote
+    implements PluggyRemote, BankPositionSource, BankMovementSource {
   SupabasePluggyRemote(this.config, this.auth,
       {http.Client Function()? clientFactory})
       : _clientFactory = clientFactory ?? http.Client.new;
@@ -217,6 +230,20 @@ class SupabasePluggyRemote implements PluggyRemote, BankPositionSource {
       ];
 
   @override
+  Future<List<BankMovement>> movements() async => [
+        for (final r
+            in (await _rpc('nexo_pluggy_movements', const {}) as List? ??
+                const []))
+          if (BankMovement.fromJson((r as Map).cast<String, dynamic>())
+              case final m?)
+            m
+      ];
+
+  @override
+  Future<void> ignoreMovements(List<String> ids, {bool ignored = true}) => _rpc(
+      'nexo_pluggy_ignore_movements', {'p_ids': ids, 'p_ignored': ignored});
+
+  @override
   Future<void> decidePosition(String positionId,
           {String? investmentId, bool ignored = false}) =>
       _rpc('nexo_pluggy_decide_position', {
@@ -251,6 +278,16 @@ class PluggyInbox {
   /// the person when something could not be done; local data stays valid.
   Future<String?> sync({bool force = false}) =>
       _running ??= _sync(force).whenComplete(() => _running = null);
+
+  static const _missingKey = 'nexo_missing_trades';
+
+  /// How many purchases, sales and income of the broker are not in the Nexo,
+  /// kept for the Panorama and the weekly notice.
+  static Future<void> keepMissingTrades(List<BankTrade> trades) async =>
+      (await SharedPreferences.getInstance()).setInt(_missingKey,
+          trades.where((t) => t.state == TradeState.missing).length);
+  static Future<int> missingTrades() async =>
+      (await SharedPreferences.getInstance()).getInt(_missingKey) ?? 0;
 
   static const backgroundEvery = Duration(minutes: 15);
   DateTime? _lastBackground;
@@ -308,6 +345,15 @@ class PluggyInbox {
           await (source as BankPositionSource).positions());
     } catch (e) {
       Diagnostics.note('preços da corretora', e);
+    }
+    if (source is! BankMovementSource) return;
+    try {
+      final trades = compareMovements(
+          await (source as BankMovementSource).movements(),
+          await InvestmentRepository().load());
+      await keepMissingTrades(trades);
+    } catch (e) {
+      Diagnostics.note('compras e vendas da corretora', e);
     }
   }
 

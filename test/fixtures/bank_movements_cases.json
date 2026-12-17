@@ -1,0 +1,361 @@
+{
+ "comment": "Compras, vendas e proventos da corretora contra a carteira. test/bank_movements_test.dart e tool/test_nexo_mcp.mjs leem o mesmo caso. Valores fictícios.",
+ "assets": [
+  {
+   "id": "a",
+   "ticker": "ABCD3",
+   "institution": "Rico"
+  },
+  {
+   "id": "w",
+   "ticker": "WXYZ11",
+   "institution": ""
+  },
+  {
+   "id": "c",
+   "ticker": "",
+   "institution": "Banco X"
+  }
+ ],
+ "operations": [
+  {
+   "id": "o0",
+   "investment_id": "a",
+   "kind": "opening",
+   "quantity": 10000000,
+   "cents": 10000,
+   "day": "2026-09-01"
+  },
+  {
+   "id": "o1",
+   "investment_id": "a",
+   "kind": "sell",
+   "quantity": 3000000,
+   "cents": 4510,
+   "day": "2026-12-11"
+  },
+  {
+   "id": "o2",
+   "investment_id": "a",
+   "kind": "buy",
+   "quantity": 2000000,
+   "cents": 3000,
+   "day": "2026-11-05"
+  },
+  {
+   "id": "o3",
+   "investment_id": "a",
+   "kind": "buy",
+   "quantity": 1000000,
+   "cents": 1500,
+   "day": "2026-11-05"
+  },
+  {
+   "id": "o4",
+   "investment_id": "a",
+   "kind": "income",
+   "quantity": 0,
+   "cents": 320,
+   "day": "2026-12-01"
+  },
+  {
+   "id": "o5",
+   "investment_id": "w",
+   "kind": "buy",
+   "quantity": 1000000,
+   "cents": 9000,
+   "day": "2026-10-01"
+  },
+  {
+   "id": "o6",
+   "investment_id": "c",
+   "kind": "buy",
+   "quantity": 100000000,
+   "cents": 100000,
+   "day": "2026-10-10"
+  }
+ ],
+ "movements": [
+  {
+   "movement_id": "venda-1",
+   "position_id": "p-a",
+   "bank": "Rico Corretora",
+   "kind": "sell",
+   "name": "AÇÃO FICTÍCIA",
+   "ticker": "ABCD3",
+   "currency": "BRL",
+   "quantity_micros": 1000000,
+   "net_cents": 1503,
+   "fees_cents": 1,
+   "moved_on": "2026-12-10",
+   "note": "77",
+   "ignored": false,
+   "nexo_investment_id": null
+  },
+  {
+   "movement_id": "venda-2",
+   "position_id": "p-a",
+   "bank": "Rico Corretora",
+   "kind": "sell",
+   "name": "AÇÃO FICTÍCIA",
+   "ticker": "ABCD3",
+   "currency": "BRL",
+   "quantity_micros": 2000000,
+   "net_cents": 3005,
+   "fees_cents": 1,
+   "moved_on": "2026-12-10",
+   "note": "77",
+   "ignored": false,
+   "nexo_investment_id": null
+  },
+  {
+   "movement_id": "compra-em-dois",
+   "position_id": "p-a",
+   "bank": "Rico Corretora",
+   "kind": "buy",
+   "name": "AÇÃO FICTÍCIA",
+   "ticker": "ABCD3",
+   "currency": "BRL",
+   "quantity_micros": 3000000,
+   "net_cents": 4500,
+   "fees_cents": 1,
+   "moved_on": "2026-11-05",
+   "note": null,
+   "ignored": false,
+   "nexo_investment_id": null
+  },
+  {
+   "movement_id": "antes-da-abertura",
+   "position_id": "p-a",
+   "bank": "Rico Corretora",
+   "kind": "buy",
+   "name": "AÇÃO FICTÍCIA",
+   "ticker": "ABCD3",
+   "currency": "BRL",
+   "quantity_micros": 1000000,
+   "net_cents": 1500,
+   "fees_cents": 1,
+   "moved_on": "2026-08-20",
+   "note": null,
+   "ignored": false,
+   "nexo_investment_id": null
+  },
+  {
+   "movement_id": "provento",
+   "position_id": "p-a",
+   "bank": "Rico Corretora",
+   "kind": "income",
+   "name": "AÇÃO FICTÍCIA",
+   "ticker": "ABCD3",
+   "currency": "BRL",
+   "quantity_micros": null,
+   "net_cents": 320,
+   "fees_cents": 1,
+   "moved_on": "2026-11-28",
+   "note": null,
+   "ignored": false,
+   "nexo_investment_id": null
+  },
+  {
+   "movement_id": "provento-que-falta",
+   "position_id": "p-a",
+   "bank": "Rico Corretora",
+   "kind": "income",
+   "name": "AÇÃO FICTÍCIA",
+   "ticker": "ABCD3",
+   "currency": "BRL",
+   "quantity_micros": null,
+   "net_cents": 910,
+   "fees_cents": 1,
+   "moved_on": "2026-12-15",
+   "note": null,
+   "ignored": false,
+   "nexo_investment_id": null
+  },
+  {
+   "movement_id": "outro-dia",
+   "position_id": "p-a",
+   "bank": "Rico Corretora",
+   "kind": "sell",
+   "name": "AÇÃO FICTÍCIA",
+   "ticker": "ABCD3",
+   "currency": "BRL",
+   "quantity_micros": 3000000,
+   "net_cents": 4600,
+   "fees_cents": 1,
+   "moved_on": "2026-12-16",
+   "note": null,
+   "ignored": false,
+   "nexo_investment_id": null
+  },
+  {
+   "movement_id": "sem-corretora",
+   "position_id": "p-w",
+   "bank": "Rico Corretora",
+   "kind": "buy",
+   "name": "AÇÃO FICTÍCIA",
+   "ticker": "WXYZ11",
+   "currency": "BRL",
+   "quantity_micros": 1000000,
+   "net_cents": 9000,
+   "fees_cents": 1,
+   "moved_on": "2026-10-02",
+   "note": null,
+   "ignored": false,
+   "nexo_investment_id": null
+  },
+  {
+   "movement_id": "cdb-ligado",
+   "position_id": "p-c",
+   "bank": "Rico Corretora",
+   "kind": "buy",
+   "name": "CDB fictício",
+   "ticker": null,
+   "currency": "BRL",
+   "quantity_micros": 1000000,
+   "net_cents": 100000,
+   "fees_cents": 1,
+   "moved_on": "2026-10-10",
+   "note": null,
+   "ignored": false,
+   "nexo_investment_id": "c"
+  },
+  {
+   "movement_id": "fora-do-nexo",
+   "position_id": "p-z",
+   "bank": "Rico Corretora",
+   "kind": "buy",
+   "name": "AÇÃO FICTÍCIA",
+   "ticker": "ZZZZ3",
+   "currency": "BRL",
+   "quantity_micros": 1000000,
+   "net_cents": 1500,
+   "fees_cents": 1,
+   "moved_on": "2026-12-01",
+   "note": null,
+   "ignored": false,
+   "nexo_investment_id": null
+  },
+  {
+   "movement_id": "deixado",
+   "position_id": "p-a",
+   "bank": "Rico Corretora",
+   "kind": "sell",
+   "name": "AÇÃO FICTÍCIA",
+   "ticker": "ABCD3",
+   "currency": "BRL",
+   "quantity_micros": 1000000,
+   "net_cents": 1500,
+   "fees_cents": 1,
+   "moved_on": "2026-12-14",
+   "note": null,
+   "ignored": true,
+   "nexo_investment_id": null
+  }
+ ],
+ "expected": [
+  {
+   "state": "missing",
+   "ids": [
+    "outro-dia"
+   ],
+   "investment": "a",
+   "quantity_micros": 3000000,
+   "net_cents": 4600,
+   "notes": []
+  },
+  {
+   "state": "missing",
+   "ids": [
+    "provento-que-falta"
+   ],
+   "investment": "a",
+   "quantity_micros": 0,
+   "net_cents": 910,
+   "notes": []
+  },
+  {
+   "state": "ignored",
+   "ids": [
+    "deixado"
+   ],
+   "investment": "a",
+   "quantity_micros": 1000000,
+   "net_cents": 1500,
+   "notes": []
+  },
+  {
+   "state": "recorded",
+   "ids": [
+    "venda-1",
+    "venda-2"
+   ],
+   "investment": "a",
+   "quantity_micros": 3000000,
+   "net_cents": 4508,
+   "notes": [
+    "77"
+   ]
+  },
+  {
+   "state": "no_asset",
+   "ids": [
+    "fora-do-nexo"
+   ],
+   "investment": null,
+   "quantity_micros": 1000000,
+   "net_cents": 1500,
+   "notes": []
+  },
+  {
+   "state": "recorded",
+   "ids": [
+    "provento"
+   ],
+   "investment": "a",
+   "quantity_micros": 0,
+   "net_cents": 320,
+   "notes": []
+  },
+  {
+   "state": "recorded",
+   "ids": [
+    "compra-em-dois"
+   ],
+   "investment": "a",
+   "quantity_micros": 3000000,
+   "net_cents": 4500,
+   "notes": []
+  },
+  {
+   "state": "recorded",
+   "ids": [
+    "cdb-ligado"
+   ],
+   "investment": "c",
+   "quantity_micros": 1000000,
+   "net_cents": 100000,
+   "notes": []
+  },
+  {
+   "state": "recorded",
+   "ids": [
+    "sem-corretora"
+   ],
+   "investment": "w",
+   "quantity_micros": 1000000,
+   "net_cents": 9000,
+   "notes": []
+  },
+  {
+   "state": "opening",
+   "ids": [
+    "antes-da-abertura"
+   ],
+   "investment": "a",
+   "quantity_micros": 1000000,
+   "net_cents": 1500,
+   "notes": []
+  }
+ ]
+}

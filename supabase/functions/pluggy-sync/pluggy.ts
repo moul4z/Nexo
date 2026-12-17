@@ -1,7 +1,7 @@
 // Minimal Pluggy API client (read-only). Credentials come from Supabase
 // secrets set by the account owner; they never reach the app or logs.
 // No payment, Pix or transfer endpoint is called or exposed.
-import type { PluggyAccount, PluggyBill, PluggyInvestment, PluggyTransaction } from "./normalize.ts";
+import type { PluggyAccount, PluggyBill, PluggyInvestment, PluggyInvestmentMovement, PluggyTransaction } from "./normalize.ts";
 
 export class PluggyError extends Error {
   readonly status: number;
@@ -121,6 +121,21 @@ export class PluggyClient {
     for (let page = 0; query && page < maxPages; page++) {
       if (!query.startsWith("?")) throw new PluggyError(502, false);
       const body = await this.get<{ results: PluggyInvestment[]; next: string | null }>(`/v2/investments${query}`);
+      all.push(...(body.results ?? []));
+      query = body.next;
+    }
+    if (query) throw new PluggyError(507, true);
+    return all;
+  }
+
+  /// Purchases, sales and income of one investment since [dateFrom].
+  async investmentMovements(id: string, dateFrom: string, maxPages = 10): Promise<PluggyInvestmentMovement[]> {
+    const all: PluggyInvestmentMovement[] = [];
+    let query: string | null = `?dateFrom=${encodeURIComponent(dateFrom)}`;
+    for (let page = 0; query && page < maxPages; page++) {
+      if (!query.startsWith("?")) throw new PluggyError(502, false);
+      const body = await this.get<{ results: PluggyInvestmentMovement[]; next: string | null }>(
+        `/v2/investments/${encodeURIComponent(id)}/transactions${query}`);
       all.push(...(body.results ?? []));
       query = body.next;
     }

@@ -1183,6 +1183,42 @@ try {
     await user(B, tx => rpc(tx, 'nexo_pluggy_remove_item', [own]));
     assert.deepEqual(await list(B), [], 'removing the bank removes its positions');
   });
+  await test('bank movements: kept per owner, the decision survives, nothing for a stranger', async () => {
+    await db.exec(await readFile(new URL('../supabase/migrations/202612170002_bank_movements.sql', import.meta.url), 'utf8'));
+    const own = 'item-movimentos-01';
+    await user(B, tx => rpc(tx, 'nexo_pluggy_add_item', [own, 'Corretora fictícia']));
+    const mv = (id, over = {}) => ({ movement_id: id, position_id: 'pos-1', kind: 'sell', name: 'AÇÃO FICTÍCIA', ticker: 'ABCD3', currency: 'BRL',
+      quantity_micros: 3000000, net_cents: 4500, fees_cents: 2, moved_on: '2026-12-10', note: '123', ...over });
+    const keep = (rows, owner = B) => service('nexo_pluggy_store_movements', [owner, own, JSON.stringify(rows)]);
+    const list = (who) => user(who, tx => rpc(tx, 'nexo_pluggy_movements', []));
+    const ignore = (who, ids, yes = true) => user(who, tx => rpc(tx, 'nexo_pluggy_ignore_movements', [ids, yes]));
+    await keep([mv('m1'), mv('m2', { kind: 'income', quantity_micros: null, moved_on: '2026-12-12' })]);
+    assert.deepEqual((await list(B)).map((r) => [r.movement_id, r.bank, r.nexo_investment_id]), [['m2', 'Corretora fictícia', null], ['m1', 'Corretora fictícia', null]]);
+    assert.deepEqual(await list(A), []);
+    assert.equal(await ignore(B, ['m1']), 1);
+    await keep([mv('m1', { net_cents: 4600 })]);
+    const m1 = (await list(B)).find((r) => r.movement_id === 'm1');
+    assert.deepEqual([m1.net_cents, m1.ignored, (await list(B)).length], [4600, true, 2], 'corrected, still decided, and the other stays');
+    assert.equal(await ignore(A, ['m1'], false), 0, 'of another person: nothing changes');
+    await denies(() => ignore(B, []), '22023');
+    await denies(() => keep([mv('m3')], A), '42501');
+    await denies(() => keep([mv('m3', { kind: 'tax' })]), '23514');
+    await denies(() => service('nexo_pluggy_store_movements', [B, own, '{}']), '22023');
+    // What belongs to a position the person does not follow is not asked.
+    await service('nexo_pluggy_store_positions', [B, own, JSON.stringify([{ position_id: 'pos-1', type: 'EQUITY', name: 'AÇÃO', gross_cents: 100 }])]);
+    await user(B, tx => rpc(tx, 'nexo_pluggy_decide_position', ['pos-1', null, true]));
+    assert.deepEqual(await list(B), []);
+    await user(B, tx => rpc(tx, 'nexo_pluggy_decide_position', ['pos-1', 'inv-1', false]));
+    assert.equal((await list(B))[0].nexo_investment_id, 'inv-1');
+    for (const [name, args] of [['nexo_pluggy_store_movements', [B, own, '[]']], ['nexo_mcp_investment_movements', [randomUUID()]], ['nexo_mcp_ignore_investment_movements', [randomUUID(), ['m1'], true]]]) {
+      await denies(() => user(B, tx => rpc(tx, name, args)), '42501');
+    }
+    await denies(() => user(null, tx => rpc(tx, 'nexo_pluggy_movements', []), 'anon'), '42501');
+    assert.deepEqual(await service('nexo_mcp_investment_movements', [randomUUID()]), []);
+    await denies(() => service('nexo_mcp_ignore_investment_movements', [randomUUID(), ['m1'], true]), '42501');
+    await user(B, tx => rpc(tx, 'nexo_pluggy_remove_item', [own]));
+    assert.deepEqual(await list(B), [], 'removing the bank removes its movements');
+  });
   await test('security sweep: no table of any Nexo schema is readable by another person or anonymously', async () => {
     const tables = (await db.query(`select table_schema, table_name from information_schema.tables
       where table_type = 'BASE TABLE' and (table_schema like 'nexo%' or table_schema = 'public')`)).rows;

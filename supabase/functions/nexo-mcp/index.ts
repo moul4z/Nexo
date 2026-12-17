@@ -161,6 +161,9 @@ const handler = createHandler({
         await rpc("nexo_mcp_decide_position", {
           p_connector_id: c.id, p_position_id: positionId, p_nexo_investment_id: investmentId, p_ignored: ignored,
         }) as number,
+      investmentMovements: async () => await rpc("nexo_mcp_investment_movements", { p_connector_id: c.id }) as Record<string, unknown>[],
+      ignoreInvestmentMovements: async (ids, ignored) =>
+        await rpc("nexo_mcp_ignore_investment_movements", { p_connector_id: c.id, p_ids: ids, p_ignored: ignored }) as number,
       cancel: async (id) => await rpc("nexo_mcp_cancel", { p_connector_id: c.id, p_id: id }) as { cancelled: boolean; status?: string },
       request: async (id) => await rpc("nexo_mcp_command", { p_connector_id: c.id, p_id: id }) as never,
       suggestions: async (limit) =>

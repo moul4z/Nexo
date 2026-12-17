@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nexo/services/pluggy_inbox.dart';
+import 'package:nexo/investments/investment_models.dart';
 import 'package:nexo/database/db_helper.dart';
 import 'package:nexo/investments/investment_repository.dart';
 import 'package:nexo/models/models.dart';
@@ -166,6 +168,50 @@ void main() {
     await tester.pumpWidget(host(app, const BalanceCheckScreen()));
     await settle(tester);
     expect(find.text('Sincronizar dispositivos'), findsOneWidget);
+    await leave(tester);
+  });
+
+  testWidgets('a sale of the broker is registered once, or left out',
+      (tester) async {
+    await view(tester, const Size(412, 2400), TargetPlatform.android);
+    app = (await tester.runAsync(savedApp))!;
+    final source = samplePositions();
+    Future<InvestmentPosition> demo() async =>
+        (await InvestmentRepository().load())
+            .firstWhere((p) => p.investment.ticker == 'DEMO3');
+    final before = (await tester.runAsync(demo))!.quantity;
+    await tester.pumpWidget(host(app, BankPositionsScreen(source: source)));
+    await settle(tester);
+    expect(find.text('Venda de 3 DEMO3'), findsOneWidget);
+    expect(find.textContaining('nota 1234'), findsOneWidget);
+    expect(find.text('Provento de DEMO3'), findsOneWidget);
+    expect((await tester.runAsync(PluggyInbox.missingTrades)), 2);
+
+    // The form comes filled in; the account is the person's choice.
+    await tester.tap(find.text('Conferir e registrar').first);
+    await settle(tester);
+    expect(find.widgetWithText(TextField, '98,95'), findsOneWidget);
+    await tester.tap(find.text('Salvar'));
+    await settle(tester);
+    expect(find.textContaining('Escolha a conta movimentada'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('investment-cash-account')));
+    await settle(tester);
+    await tester.tap(find.text('Não movimentar conta (já registrado)').last);
+    await settle(tester);
+    await tester.tap(find.text('Salvar'));
+    await settle(tester, 8);
+    expect((await tester.runAsync(demo))!.quantity, before - 3000000);
+    expect(find.text('Venda de 3 DEMO3'), findsNothing);
+
+    await tester.tap(find.text('Deixar de fora'));
+    await settle(tester);
+    expect(find.text('Provento de DEMO3'), findsNothing);
+    expect(source.ignored, {'p1'});
+    await tester.tap(find.textContaining('Ver 1 movimento'));
+    await settle(tester);
+    await tester.tap(find.text('Voltar a mostrar'));
+    await settle(tester);
+    expect(source.ignored, isEmpty);
     await leave(tester);
   });
 

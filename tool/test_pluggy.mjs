@@ -1,7 +1,7 @@
 // Tests for the Pluggy client and normalizer: `node tool/test_pluggy.mjs`.
 // Synthetic objects shaped by api.pluggy.ai/oas3.json; no network, no keys.
 import assert from 'node:assert/strict';
-import { isSkip, latestMovementAt, itemHealth, merge, toAccountSnapshot, toBillSnapshot, toPositionSnapshot, toSuggestion } from '../supabase/functions/pluggy-sync/normalize.ts';
+import { isSkip, latestMovementAt, itemHealth, merge, toAccountSnapshot, toBillSnapshot, toMovementSnapshot, toPositionSnapshot, toSuggestion } from '../supabase/functions/pluggy-sync/normalize.ts';
 import { PluggyClient, PluggyError } from '../supabase/functions/pluggy-sync/pluggy.ts';
 
 let passed = 0;
@@ -514,6 +514,51 @@ await test('positions: every page is read, and a failure never looks like a sale
   store.positions = async () => { throw new Error('rpc_404'); };
   const [old] = await syncOwner('owner', { ...source([]), investments: async () => [holding] }, store, at(6));
   assert.deepEqual([old.fetched, old.positions], [true, 'não guardadas']);
+});
+
+await test('movements: purchase, sale and income with what moved in the account', () => {
+  const stock = { id: 'p1', type: 'EQUITY', code: 'ABCD3F', name: 'ACAO FICTICIA ON' };
+  const m = (over = {}) => toMovementSnapshot({ id: 'm1', type: 'BUY', quantity: 8, amount: 120, date: '2026-12-10T03:00:00.000Z', ...over }, stock);
+  assert.deepEqual(m({ expenses: { settlementFee: 0.03, other: 0.02, iofProvision: 9 }, brokerageNumber: '123' }),
+    { movement_id: 'm1', position_id: 'p1', kind: 'buy', name: 'ACAO FICTICIA ON', ticker: 'ABCD3', currency: 'BRL', quantity_micros: 8000000,
+      net_cents: 12005, fees_cents: 5, moved_on: '2026-12-10', note: '123' });
+  assert.equal(m({ type: 'SELL', expenses: { incomeTax: 0.5 } }).net_cents, 11950);
+  assert.equal(m({ type: 'SELL', netAmount: -119.9 }).net_cents, 11990, 'what the bank says is the net wins');
+  assert.deepEqual([m({ type: 'INTEREST', quantity: null, amount: 3.2 }).kind, m({ type: 'INTEREST', quantity: null, amount: 3.2 }).quantity_micros], ['income', null]);
+  for (const none of [{ type: 'TAX' }, { type: 'TRANSFER' }, { amount: null }, { amount: 0 }, { date: null }, { id: 'a b' }]) assert.equal(m(none), null, JSON.stringify(none));
+});
+
+await test('movements: read for what was sold too; a failure keeps the rest', async () => {
+  const pages = fakeApi((url) => url.endsWith('/auth') ? json({ apiKey: 'k' }) : json({ results: [{ id: 'm1' }], next: null }));
+  assert.equal((await new PluggyClient('id', 'secret', pages.fetcher, 'https://api.example').investmentMovements('p1', '2025-11-12')).length, 1);
+  const store = fakeStore([{ item_id: 'item-1', label: 'Corretora', last_fetch_at: null }, { item_id: 'item-2', label: 'Outro', last_fetch_at: null }]);
+  const kept = [], asked = [];
+  store.positions = async () => {};
+  store.movements = async (_o, itemId, rows) => { kept.push([itemId, rows.map((r) => r.movement_id)]); };
+  const src = { ...source([]), investments: async () => [{ id: 'p1', type: 'EQUITY', name: 'ABCD3', amount: 10 }, { id: 'p2', type: 'EQUITY', name: 'WXYZ3', amount: 0, status: 'TOTAL_WITHDRAWAL' }],
+    investmentMovements: async (id, since) => { asked.push([id, since]); return [{ id: `m-${id}`, type: 'SELL', quantity: 1, amount: 10, date: '2026-12-01' }]; } };
+  const results = await syncOwner('owner', src, store, { now, only: 'item-1' });
+  assert.deepEqual([results.length, results[0].movements, kept], [1, 2, [['item-1', ['m-p1', 'm-p2']]]], 'only the connection asked for');
+  assert.ok(asked.every(([, since]) => since < '2026-01-01'));
+  const later = { now: new Date(now.getTime() + 2 * 3600000), only: 'item-1' };
+  const [bad] = await syncOwner('owner', { ...src, investmentMovements: async () => { throw new PluggyError(404, false); } }, store, later);
+  assert.deepEqual([bad.fetched, bad.positions, bad.movements, kept.length], [true, 1, 'pluggy_404', 1]);
+});
+
+await test('webhook: only a fresh signature of Pluggy, and only a connection to read', async () => {
+  const { createHmac } = await import('node:crypto');
+  const { validSignature, itemToRead } = await import('../supabase/functions/pluggy-sync/webhook.ts');
+  const secret = 'whsec_' + 'ab'.repeat(32), body = '{"event":"item/updated","itemId":"item-1"}';
+  const at = 1795000000, sign = (t, b = body, s = secret) => `t=${t},v1=${createHmac('sha256', s).update(`${t}.${b}`).digest('hex')}`;
+  assert.equal(await validSignature(sign(at), body, secret, at * 1000), true);
+  assert.equal(await validSignature(`${sign(at, body, 'outro')},${sign(at).split(',')[1]}`, body, secret, at * 1000), true, 'two keys while the secret is changed');
+  for (const [header, b, s, now] of [[null, body, secret, at], ['', body, secret, at], [sign(at), body + ' ', secret, at], [sign(at, body, 'outro'), body, secret, at],
+    [sign(at), body, secret, at + 301], [sign(at), body, secret, at - 301], [sign(at), body, '', at], ['t=x,v1=00', body, secret, at], [`t=${at},v1=zz`, body, secret, at]]) {
+    assert.equal(await validSignature(header, b, s, now * 1000), false, String(header));
+  }
+  assert.equal(itemToRead(body), 'item-1');
+  assert.equal(itemToRead('{"event":"transactions/created","itemId":"item-2","accountId":"a"}'), 'item-2');
+  for (const none of ['', '[]', 'null', '{"event":"connector/status_updated","id":"1"}', '{"event":"item/deleted","itemId":"item-1"}', '{"event":"item/updated","itemId":"a/b"}']) assert.equal(itemToRead(none), null, none);
 });
 
 console.log(`PLUGGY: ${passed} tests passed; synthetic data only.`);

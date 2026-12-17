@@ -1,11 +1,43 @@
 import 'package:nexo/services/balance_check.dart';
+import 'package:nexo/services/bank_movements.dart';
 import 'package:nexo/services/bank_positions.dart';
 import 'package:nexo/services/pluggy_inbox.dart';
 
 /// Banks with invented positions, that remember what the person decided.
-class FakeBankPositions implements PluggyRemote, BankPositionSource {
+class FakeBankPositions
+    implements PluggyRemote, BankPositionSource, BankMovementSource {
   FakeBankPositions(this.rows);
   List<BankPosition> rows;
+
+  /// Two fills of one sale of DEMO3, and an income.
+  Set<String> ignored = {};
+  @override
+  Future<List<BankMovement>> movements() async {
+    final now = DateTime.now();
+    BankMovement m(String id, String kind, int units, int cents, int ago) =>
+        BankMovement(
+            id: id,
+            positionId: 'demo',
+            bank: 'Corretora de teste',
+            kind: kind,
+            name: 'AÇÃO DEMONSTRAÇÃO',
+            ticker: 'DEMO3',
+            quantityMicros: units == 0 ? null : units * 1000000,
+            netCents: cents,
+            feesCents: units,
+            note: units == 0 ? null : '1234',
+            day: DateTime(now.year, now.month, now.day - ago),
+            ignored: ignored.contains(id));
+    return [
+      m('v1', 'sell', 1, 3298, 1),
+      m('v2', 'sell', 2, 6597, 1),
+      m('p1', 'income', 0, 412, 2)
+    ];
+  }
+
+  @override
+  Future<void> ignoreMovements(List<String> ids, {bool ignored = true}) async =>
+      ignored ? this.ignored.addAll(ids) : this.ignored.removeAll(ids);
   @override
   Future<List<BankPosition>> positions() async => rows;
   @override

@@ -2031,6 +2031,30 @@ await test('bank investments: the same comparison as the app, and the decision o
   assert.equal(q.items.length, 0, 'nothing is queued: the portfolio does not change');
 });
 
+await test('broker trades: the same comparison as the app, what is missing first', async () => {
+  const { compareMovements } = await import('../supabase/functions/nexo-mcp/bank_movements.ts');
+  const c = JSON.parse(await readFile(new URL('../test/fixtures/bank_movements_cases.json', import.meta.url), 'utf8'));
+  assert.deepEqual(compareMovements(c.movements, c.assets, c.operations).map((t) => ({ state: t.state, ids: t.ids, investment: t.investment,
+    quantity_micros: t.quantity_micros, net_cents: t.net_cents, notes: t.notes })), c.expected);
+  const q = smartQueue();
+  const l = { mainCurrency: 'BRL', accounts: [], categories: [], transactions: [], metadata: [], recurring: [], budgets: [], goals: [], contributions: [],
+    investments: c.assets.map((a) => ({ ...a, name: a.id, asset_class: 'Ações', archived: 0, currency: 'BRL' })),
+    investmentOperations: c.operations.map((o) => ({ ...o, date: `${o.day}T12:00:00.000Z`, created_at: `${o.day}T12:00:00.000Z` })),
+    settings: [], cardPayments: [], loans: [], loanPayments: [], lended: [], people: [], assets: [], wishlist: [], recurringEvents: [] };
+  assert.match((await pact(q, 'compare_bank_trades', {}, l)).note, /ainda não informa/, 'older server');
+  q.deps.investmentMovements = async () => c.movements;
+  const r = await pact(q, 'compare_bank_trades', {}, l);
+  assert.deepEqual([r.missing, r.left_out, r.trades.map((t) => [t.kind, t.ticker, t.quantity])], [2, 1, [['sell', 'ABCD3', 3], ['income', 'ABCD3', undefined]]]);
+  assert.equal((await pact(q, 'compare_bank_trades', { all: true }, l)).trades.length, c.expected.length);
+  const asked = [];
+  q.deps.ignoreInvestmentMovements = async (...a) => { asked.push(a); return a[0][0] === 'nada' ? 0 : a[0].length; };
+  await pact(q, 'ignore_bank_trade', { movement_ids: ['outro-dia'] }, l);
+  await pact(q, 'ignore_bank_trade', { movement_ids: ['outro-dia'], undo: true }, l);
+  assert.deepEqual(asked, [[['outro-dia'], true], [['outro-dia'], false]]);
+  for (const bad of [{}, { movement_ids: [] }, { movement_ids: ['a b'] }, { movement_ids: ['nada'] }]) await assert.rejects(pact(q, 'ignore_bank_trade', bad, l), ToolInputError);
+  assert.equal(q.items.length, 0);
+});
+
 await test('bank accounts: the next due date is never a day that has passed', async () => {
   const q = smartQueue();
   const row = (extra) => ({ account_id: 'acc-3', bank: 'Banco A', type: 'CREDIT', name: 'Cartão', balance_cents: 30000,

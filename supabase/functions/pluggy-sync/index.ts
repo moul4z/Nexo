@@ -4,11 +4,14 @@
 // from function secrets and never reach the app, the response or logs.
 import { PluggyClient } from "./pluggy.ts";
 import { type Store, syncOwner } from "./sync.ts";
+import { itemToRead, validSignature } from "./webhook.ts";
 
 declare const Deno: {
   env: { get(name: string): string | undefined };
   serve(handler: (request: Request) => Response | Promise<Response>): void;
 };
+/// Keeps the function alive after the answer (Supabase Edge Runtime).
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined;
 
 const url = Deno.env.get("SUPABASE_URL")!;
 
@@ -66,6 +69,9 @@ const store: Store = {
   positions: async (owner, itemId, rows) => {
     await rpc("nexo_pluggy_store_positions", { p_owner: owner, p_item_id: itemId, p_positions: rows });
   },
+  movements: async (owner, itemId, rows) => {
+    await rpc("nexo_pluggy_store_movements", { p_owner: owner, p_item_id: itemId, p_movements: rows });
+  },
   vanish: async (owner, itemId, accountIds, seen, fromMs) =>
     await rpc("nexo_pluggy_vanish", {
       p_owner: owner, p_item_id: itemId, p_account_ids: accountIds, p_seen: seen, p_from_ms: fromMs,
@@ -88,8 +94,31 @@ async function caller(request: Request): Promise<string | null> {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+/// Pluggy read a bank again: reads that connection here. Pluggy waits ten
+/// seconds at most, so the answer goes first and the reading follows.
+async function fromPluggy(request: Request): Promise<Response> {
+  const secret = Deno.env.get("PLUGGY_WEBHOOK_SECRET"), owner = Deno.env.get("NEXO_PLUGGY_OWNER");
+  const clientId = Deno.env.get("PLUGGY_CLIENT_ID"), clientSecret = Deno.env.get("PLUGGY_CLIENT_SECRET");
+  if (!secret || !owner || !clientId || !clientSecret) return json(503, { error: "not_configured" });
+  const body = await request.text();
+  if (body.length > 100_000) return json(413, { error: "too_large" });
+  if (!await validSignature(request.headers.get("X-Pluggy-Signature"), body, secret)) {
+    return json(401, { error: "invalid_signature" });
+  }
+  const only = itemToRead(body);
+  if (only) {
+    const work = syncOwner(owner, new PluggyClient(clientId, clientSecret), store, { force: true, only }).catch(() => {
+      // The app reads again by itself; nothing is lost.
+    });
+    if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
+    else await work;
+  }
+  return json(200, { received: true });
+}
+
 Deno.serve(async (request) => {
   if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
+  if (request.headers.has("X-Pluggy-Signature")) return await fromPluggy(request);
   const owner = await caller(request);
   if (!owner) return json(401, { error: "authentication_required" });
   if (owner !== Deno.env.get("NEXO_PLUGGY_OWNER")) return json(403, { error: "not_owner" });

@@ -3,8 +3,8 @@
 // merge rules. Read-only towards Pluggy; never creates money in the ledger.
 import {
   type AccountSnapshot, type BillSnapshot, type ItemHealth, latestMovementAt, isSkip, itemHealth, merge, type PluggyAccount,
-  type PluggyBill, type PluggyInvestment, type PluggyTransaction, type PositionSnapshot, type Suggestion, toAccountSnapshot,
-  toBillSnapshot, toPositionSnapshot, toSuggestion,
+  type MovementSnapshot, type PluggyBill, type PluggyInvestment, type PluggyInvestmentMovement, type PluggyTransaction, type PositionSnapshot, type Suggestion, toAccountSnapshot,
+  toBillSnapshot, toMovementSnapshot, toPositionSnapshot, toSuggestion,
 } from "./normalize.ts";
 import { PluggyError } from "./pluggy.ts";
 
@@ -16,6 +16,8 @@ export interface Source {
   bills?(accountId: string): Promise<PluggyBill[]>;
   /// Investment positions of the connection (optional).
   investments?(itemId: string): Promise<PluggyInvestment[]>;
+  /// Purchases, sales and income of one of them (optional).
+  investmentMovements?(id: string, dateFrom: string): Promise<PluggyInvestmentMovement[]>;
 }
 
 export interface StoredItem { item_id: string; label: string; last_fetch_at: string | null }
@@ -32,6 +34,8 @@ export interface Store {
   bills?(owner: string, accountId: string, rows: BillSnapshot[]): Promise<void>;
   /// Investment positions of the item; what is missing is no longer held.
   positions?(owner: string, itemId: string, rows: PositionSnapshot[]): Promise<void>;
+  /// Purchases, sales and income of the investments; added, never removed.
+  movements?(owner: string, itemId: string, rows: MovementSnapshot[]): Promise<void>;
   /// After a complete read: pending movements of these accounts, inside the
   /// period, that the bank no longer returns are marked (never deleted);
   /// the ones it returns again are unmarked. Returns how many were marked.
@@ -49,6 +53,8 @@ export interface ItemResult {
   bills?: (number | string)[];
   /// Investment positions read, or the error code. Never amounts.
   positions?: number | string;
+  /// Purchases, sales and income read, or the error code.
+  movements?: number | string;
   /// Pending movements the bank stopped returning in this read.
   vanished?: number;
 }
@@ -57,6 +63,10 @@ export interface ItemResult {
 export const minIntervalMs = 60 * 60 * 1000;
 /// Suggestions older than this are not useful to review any more.
 export const windowDays = 35;
+/// Purchases, sales and income go back further: the portfolio is checked by
+/// what was bought in the last year.
+export const movementDays = 400;
+const maxInvestments = 100;
 
 /// The start of the period in which a missing pending movement counts as
 /// gone: the first day asked, in Brasília, plus two days, so a movement at
@@ -66,11 +76,12 @@ export function vanishFrom(dateFrom: string): number {
 }
 
 export async function syncOwner(owner: string, source: Source, store: Store,
-  options: { now?: Date; force?: boolean } = {}): Promise<ItemResult[]> {
+  options: { now?: Date; force?: boolean; only?: string } = {}): Promise<ItemResult[]> {
   const now = options.now ?? new Date();
   const dateFrom = new Date(now.getTime() - windowDays * 86400000).toISOString().slice(0, 10);
   const results: ItemResult[] = [];
   for (const item of await store.items(owner)) {
+    if (options.only && item.item_id !== options.only) continue;
     const last = item.last_fetch_at ? Date.parse(item.last_fetch_at) : NaN;
     // Even a forced refresh waits a few minutes between reads of one item.
     const wait = options.force ? 5 * 60 * 1000 : minIntervalMs;
@@ -89,6 +100,8 @@ export async function syncOwner(owner: string, source: Source, store: Store,
     const cardBills = new Map<string, BillSnapshot[]>();
     let held: PositionSnapshot[] | null = null;
     let positions: number | string | undefined;
+    let moved: MovementSnapshot[] | null = null;
+    let movements: number | string | undefined;
     try {
       const raw = await source.item(item.item_id);
       health = itemHealth(raw as Parameters<typeof itemHealth>[0], now);
@@ -126,6 +139,25 @@ export async function syncOwner(owner: string, source: Source, store: Store,
           held = found.map(toPositionSnapshot).filter((p): p is PositionSnapshot => p !== null);
           positions = held.length;
           health = { ...health, investments: { found: found.length, held: held.length } };
+          if (source.investmentMovements && store.movements) {
+            try {
+              const since = new Date(now.getTime() - movementDays * 86400000).toISOString().slice(0, 10);
+              const rows: MovementSnapshot[] = [];
+              // The sold ones too: their sale is what may be missing.
+              for (const i of found.slice(0, maxInvestments)) {
+                for (const m of await source.investmentMovements(i.id, since)) {
+                  const row = toMovementSnapshot(m, i);
+                  if (row) rows.push(row);
+                }
+              }
+              moved = rows;
+              movements = rows.length;
+              health = { ...health, movements: { found: rows.length } };
+            } catch (error) {
+              movements = failureCode(error);
+              health = { ...health, movements: { error: movements } };
+            }
+          }
         } catch (error) {
           // Like the invoices: a comparison, never required.
           held = null;
@@ -178,6 +210,13 @@ export async function syncOwner(owner: string, source: Source, store: Store,
           positions = "não guardadas";
         }
       }
+      if (store.movements && moved) {
+        try {
+          for (let i = 0; i < moved.length; i += 500) await store.movements(owner, item.item_id, moved.slice(i, i + 500));
+        } catch {
+          movements = "não guardados";
+        }
+      }
       // Every account of the item was read in full (a partial page throws
       // above), so what is missing from this answer is really missing.
       let vanished: number | undefined;
@@ -190,7 +229,7 @@ export async function syncOwner(owner: string, source: Source, store: Store,
       }
       results.push({
         item_id: item.item_id, label: item.label, health, fetched: true, written, skipped,
-        bills: bills.length ? bills : undefined, vanished: vanished || undefined, positions,
+        bills: bills.length ? bills : undefined, vanished: vanished || undefined, positions, movements,
       });
     } catch (error) {
       // Read, but not kept (the database refused or did not answer): the

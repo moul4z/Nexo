@@ -3,6 +3,7 @@
 // changes are requests the app applies through the same calls as its
 // screens. Batch changes have a dry run, and every recorded request can be
 // undone (undo_request).
+import { type BankMovement, compareMovements } from "./bank_movements.ts";
 import { type BankHolding, compareHoldings } from "./bank_positions.ts";
 import { yieldArg, yieldField } from "./fixed_income.ts";
 import {
@@ -30,6 +31,9 @@ export interface ParityDeps {
   /// Investment positions the banks report, and what the person decided.
   bankPositions?(): Promise<Record<string, unknown>[]>;
   decideBankPosition?(positionId: string, investmentId: string | null, ignored: boolean): Promise<number>;
+  /// Purchases, sales and income of those positions (newer servers only).
+  investmentMovements?(): Promise<Record<string, unknown>[]>;
+  ignoreInvestmentMovements?(ids: string[], ignored: boolean): Promise<number>;
   linkBankAccount?(accountId: string, nexoAccountId: string | null): Promise<number>;
   /// Bank movements still pending (absent: nothing is known about them here).
   suggestions?(limit: number): Promise<Record<string, unknown>[]>;
@@ -70,7 +74,7 @@ const filterProps = {
 
 export const readOnlyParity = new Set(["describe_app_capabilities", "get_spending_types", "get_settings",
   "list_requests", "get_import_rules", "get_monthly_trend", "get_net_worth", "get_cash_projection", "simulate_cash",
-  "get_spending_breakdown", "get_bank_accounts", "reconcile_account", "compare_bank_investments"]);
+  "get_spending_breakdown", "get_bank_accounts", "reconcile_account", "compare_bank_investments", "compare_bank_trades"]);
 
 export const parityActions: (ToolDefinition & { destructive?: boolean })[] = [
   {
@@ -309,6 +313,16 @@ export const parityActions: (ToolDefinition & { destructive?: boolean })[] = [
     name: "decide_bank_investment", title: "Ligar posição do banco",
     description: "Diz o que é uma posição do banco (position_id de compare_bank_investments): investment_id liga a um investimento do Nexo, ignore: true deixa de cobrar (por exemplo, dinheiro que já está numa conta ou objetivo do Nexo), e os dois vazios desfazem. Não cria investimento nem mexe em saldo.",
     inputSchema: obj({ position_id: { type: "string", minLength: 1, maxLength: 64 }, investment_id: idField, ignore: { type: "boolean" } }, ["position_id"]),
+  },
+  {
+    name: "compare_bank_trades", title: "Compras, vendas e proventos da corretora",
+    description: "Compara as compras, vendas, proventos e amortizações que a corretora informa no Open Finance (últimos 13 meses) com as operações do Nexo. Traz o que falta (missing), com quantidade, data, taxas, número da nota e o valor que mexeu na conta. Para registrar, confirme com a pessoa e use record_investment_operation. Só leitura.",
+    inputSchema: obj({ all: { type: "boolean", description: "Trazer também as que já batem e as deixadas de fora" } }),
+  },
+  {
+    name: "ignore_bank_trade", title: "Deixar de fora um movimento da corretora",
+    description: "Para de cobrar uma compra, venda ou provento de compare_bank_trades (movement_ids), por exemplo porque já está na carteira de outro jeito. undo: true volta a cobrar. Não mexe na carteira nem em saldo.",
+    inputSchema: obj({ movement_ids: { type: "array", minItems: 1, maxItems: 200, items: { type: "string", minLength: 1, maxLength: 64 } }, undo: { type: "boolean" } }, ["movement_ids"]),
   },
   {
     name: "reconcile_account", title: "Conferir conta com o banco",
@@ -612,7 +626,7 @@ export async function callParityAction(name: string, rawArgs: unknown, l: Ledger
           empréstimos: { read: ["get_loans"], write: ["add_loan", "update_loan", "delete_loan", "pay_loan_installment", "skip_loan_installment", "delete_loan_payment"] },
           emprestado_e_devido: { read: ["get_lended"], write: ["add_lended", "update_lended", "settle_lended", "delete_lended", "update_person", "delete_person"] },
           bens_e_desejos: { read: ["get_assets", "get_wishlist"], write: ["add_asset", "update_asset", "delete_asset", "add_wishlist_item", "record_wish_prices", "update_wishlist_item", "delete_wishlist_item"] },
-          open_finance: { read: ["list_suggestions", "get_bank_sync_status", "get_import_rules", "get_bank_accounts", "reconcile_account", "compare_bank_investments"], write: ["decide_bank_investment", "confirm_suggestion", "confirm_suggestion_as_transfer", "link_suggestion", "ignore_suggestions", "save_import_rule", "delete_import_rule", "refresh_bank_data", "link_bank_account"] },
+          open_finance: { read: ["list_suggestions", "get_bank_sync_status", "get_import_rules", "get_bank_accounts", "reconcile_account", "compare_bank_investments", "compare_bank_trades"], write: ["decide_bank_investment", "ignore_bank_trade", "confirm_suggestion", "confirm_suggestion_as_transfer", "link_suggestion", "ignore_suggestions", "save_import_rule", "delete_import_rule", "refresh_bank_data", "link_bank_account"] },
           configurações: { read: ["get_settings"], write: ["set_setting", "set_spending_targets"] },
           análises: { read: ["get_financial_summary", "get_spending_by_category", "get_spending_breakdown", "get_monthly_trend", "get_net_worth", "get_cash_projection", "simulate_cash"] },
           panorama: { read: ["get_overview", "check_balances", "compare_purchase", "compare_fixed_income", "find_savings", "get_yearly_revenue", "plan_contribution"] },
@@ -1292,6 +1306,47 @@ export async function callParityAction(name: string, rawArgs: unknown, l: Ledger
           ? "Valores do banco na moeda da posição, da última leitura do Open Finance (priced_on). Nada entra na carteira sozinho."
           : "Nenhum banco conectado informou investimentos. Corretora nova se conecta no Meu Pluggy, e o item entra em Sincronizar dispositivos.",
       };
+    }
+    case "compare_bank_trades": {
+      only(args, ["all"]);
+      if (args.all !== undefined && typeof args.all !== "boolean") throw new ToolInputError("all deve ser true ou false.");
+      let rows: BankMovement[] | null = null;
+      try {
+        rows = deps.investmentMovements ? await deps.investmentMovements() as unknown as BankMovement[] : null;
+      } catch {
+        // A server without the migration.
+      }
+      if (!rows) return { trades: [], note: "O servidor ainda não informa as compras e vendas da corretora." };
+      const trades = compareMovements(rows,
+        l.investments.map((i) => ({ id: text(i.id), ticker: text(i.ticker), institution: text(i.institution) })),
+        l.investmentOperations.map((o) => ({
+          id: text(o.id), investment_id: text(o.investment_id), kind: text(o.kind), quantity: num(o.quantity), cents: num(o.cents), day: day(text(o.date)),
+        })));
+      const count = (s: string) => trades.filter((t) => t.state === s).length;
+      return {
+        missing: count("missing"), already_recorded: count("recorded"), before_the_nexo: count("opening"),
+        of_assets_not_in_the_nexo: count("no_asset"), left_out: count("ignored"),
+        trades: trades.filter((t) => args.all === true || t.state === "missing").slice(0, 200).map((t) => ({
+          state: t.state, kind: t.kind, name: t.name, ticker: t.ticker ?? undefined, date: t.day, bank: t.bank,
+          quantity: t.quantity_micros ? t.quantity_micros / 1e6 : undefined, net_amount: money(t.net_cents),
+          fees_and_taxes: t.fees_cents ? money(t.fees_cents) : undefined, currency: t.currency, broker_note: t.notes.length ? t.notes : undefined,
+          investment_id: t.investment ?? undefined, movement_ids: t.ids,
+        })),
+        note: "net_amount é o que saiu da conta na compra e o que chegou nos outros. A nota da corretora aparece também em list_suggestions, " +
+          "com o total do dia: se as operações já foram registradas com conta, ela não é renda nem gasto novo. Amortização ainda não tem operação no Nexo.",
+      };
+    }
+    case "ignore_bank_trade": {
+      only(args, ["movement_ids", "undo"]);
+      const ids = args.movement_ids;
+      if (!Array.isArray(ids) || !ids.length || ids.length > 200 || ids.some((i) => typeof i !== "string" || !/^[0-9A-Za-z-]{1,64}$/.test(i))) {
+        throw new ToolInputError("movement_ids: de 1 a 200 ids de compare_bank_trades.");
+      }
+      if (args.undo !== undefined && typeof args.undo !== "boolean") throw new ToolInputError("undo deve ser true ou false.");
+      if (!deps.ignoreInvestmentMovements) throw new ToolInputError("O servidor ainda não informa as compras e vendas da corretora.");
+      const n = await deps.ignoreInvestmentMovements(ids as string[], args.undo !== true);
+      if (!n) throw new ToolInputError("Movimento não encontrado. Use compare_bank_trades.");
+      return { changed: n, message: args.undo === true ? "Voltou a ser cobrado." : "Não será mais cobrado. Nada mudou na carteira." };
     }
     case "decide_bank_investment": {
       only(args, ["position_id", "investment_id", "ignore"]);

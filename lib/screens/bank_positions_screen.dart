@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../investments/investment_models.dart';
 import '../investments/investment_repository.dart';
 import '../providers/app_provider.dart';
+import '../services/bank_movements.dart';
 import '../services/bank_positions.dart';
 import '../services/diagnostics.dart';
 import '../services/pluggy_inbox.dart';
@@ -13,6 +14,7 @@ import '../utils/finance_input.dart';
 import '../utils/snackbar.dart';
 import '../widgets/nexo_ui.dart';
 import '../widgets/shared_widgets.dart' show EmptyState;
+import 'investments_screen.dart' show registerBankTrade;
 import 'sync_settings_screen.dart';
 
 /// The portfolio against what the connected banks hold. Nothing enters by
@@ -29,9 +31,10 @@ class BankPositionsScreen extends StatefulWidget {
 class _BankPositionsScreenState extends State<BankPositionsScreen> {
   final _repository = InvestmentRepository();
   List<BankPosition>? _bank;
+  List<BankTrade> _trades = const [];
   List<InvestmentPosition> _nexo = const [];
   String? _error;
-  bool _busy = false, _showIgnored = false;
+  bool _busy = false, _showIgnored = false, _showIgnoredTrades = false;
 
   BankPositionSource? get _source {
     final Object? remote = widget.source ?? PluggyInbox.instance?.remote;
@@ -50,10 +53,21 @@ class _BankPositionsScreenState extends State<BankPositionsScreen> {
     try {
       final bank = await source.positions();
       final nexo = await _repository.load();
+      var trades = const <BankTrade>[];
+      if (source case final BankMovementSource moves) {
+        try {
+          trades = compareMovements(await moves.movements(), nexo);
+          await PluggyInbox.keepMissingTrades(trades);
+        } catch (e) {
+          // An older server: the positions are compared anyway.
+          Diagnostics.note('compras e vendas da corretora', e);
+        }
+      }
       if (!mounted) return;
       setState(() {
         _bank = bank;
         _nexo = nexo;
+        _trades = trades;
         _error = null;
       });
     } on PluggyUnavailable catch (e) {
@@ -158,6 +172,17 @@ class _BankPositionsScreenState extends State<BankPositionsScreen> {
     });
   }
 
+  Future<void> _register(BankTrade t) async {
+    final saved = await registerBankTrade(context, t);
+    if (saved) await _load();
+  }
+
+  Future<void> _ignoreTrade(BankTrade t, bool ignored) => _run(() async {
+        await (_source! as BankMovementSource)
+            .ignoreMovements(t.ids, ignored: ignored);
+        return null;
+      });
+
   Future<void> _useBankValue(HoldingCheck c, String amount) async {
     final n = c.nexo!;
     if (!await _confirm(
@@ -225,6 +250,23 @@ class _BankPositionsScreenState extends State<BankPositionsScreen> {
                 const SizedBox(height: 8),
               ];
 
+    final missingTrades =
+        _trades.where((t) => t.state == TradeState.missing).toList();
+    final ignoredTrades =
+        _trades.where((t) => t.state == TradeState.ignored).toList();
+    final recorded =
+        _trades.where((t) => t.state == TradeState.recorded).length;
+    Widget tradeCard(BankTrade t) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: _TradeCard(
+            trade: t,
+            money: money,
+            onRegister:
+                _busy || t.kind == 'amortization' ? null : () => _register(t),
+            onIgnore: _busy
+                ? null
+                : () => _ignoreTrade(t, t.state != TradeState.ignored)));
+
     return Scaffold(
       appBar: AppBar(title: const Text('Carteira e bancos'), actions: [
         IconButton(
@@ -253,7 +295,7 @@ class _BankPositionsScreenState extends State<BankPositionsScreen> {
             Text(_error!, style: TextStyle(color: theme.colorScheme.error))
           else if (bank == null)
             const LinearProgressIndicator()
-          else if (bank.isEmpty)
+          else if (bank.isEmpty && _trades.isEmpty)
             const Padding(
                 padding: EdgeInsets.only(top: 32),
                 child: EmptyState(
@@ -266,6 +308,13 @@ class _BankPositionsScreenState extends State<BankPositionsScreen> {
                 'O que os bancos conectados guardam, na última leitura. Nada entra na carteira sem você escolher.',
                 style: theme.textTheme.bodySmall),
             const SizedBox(height: 12),
+            if (missingTrades.isNotEmpty) ...[
+              const NexoSectionTitle('Compras, vendas e proventos que faltam',
+                  subtitle: 'A corretora mostra e a carteira não tem'),
+              const SizedBox(height: 8),
+              for (final t in missingTrades) tradeCard(t),
+              const SizedBox(height: 8),
+            ],
             ...section('Só no banco',
                 'Traga, ligue a um que já existe ou deixe de fora', missing),
             ...section('Diferente do banco', null, differs),
@@ -274,6 +323,20 @@ class _BankPositionsScreenState extends State<BankPositionsScreen> {
                 'O banco conectado não mostra: vendido, vencido ou em outra corretora',
                 onlyNexo),
             ...section('Bate com o banco', null, same),
+            if (recorded > 0)
+              Text(
+                  '${ptCount(recorded, 'compra, venda ou provento da corretora já está', 'compras, vendas e proventos da corretora já estão')} na carteira.',
+                  style: theme.textTheme.bodySmall),
+            if (ignoredTrades.isNotEmpty) ...[
+              TextButton(
+                  onPressed: () =>
+                      setState(() => _showIgnoredTrades = !_showIgnoredTrades),
+                  child: Text(_showIgnoredTrades
+                      ? 'Esconder os movimentos que deixei de fora'
+                      : 'Ver ${ptCount(ignoredTrades.length, 'movimento que deixei', 'movimentos que deixei')} de fora')),
+              if (_showIgnoredTrades)
+                for (final t in ignoredTrades) tradeCard(t),
+            ],
             if (ignored.isNotEmpty) ...[
               TextButton(
                   onPressed: () => setState(() => _showIgnored = !_showIgnored),
@@ -287,6 +350,61 @@ class _BankPositionsScreenState extends State<BankPositionsScreen> {
         ]),
       ),
     );
+  }
+}
+
+class _TradeCard extends StatelessWidget {
+  const _TradeCard(
+      {required this.trade,
+      required this.money,
+      this.onRegister,
+      this.onIgnore});
+  final BankTrade trade;
+  final String Function(int cents, [String currency]) money;
+  final VoidCallback? onRegister, onIgnore;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = trade;
+    final ignored = t.state == TradeState.ignored;
+    return NexoCard(
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 12,
+          runSpacing: 2,
+          children: [
+            Text(t.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(money(t.netCents, t.currency),
+                style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: NexoTones.figures)),
+          ]),
+      Text(
+          [
+            ptDate(t.day),
+            t.bank,
+            if (t.notes.isNotEmpty) 'nota ${t.notes.join(', ')}',
+            if (t.feesCents > 0)
+              'taxas e impostos ${money(t.feesCents, t.currency)}',
+          ].join(' · '),
+          style: theme.textTheme.bodySmall),
+      if (t.kind == 'amortization')
+        Text(
+            'Devolução de parte do que você investiu. O Nexo ainda não tem essa operação: confira na corretora.',
+            style: theme.textTheme.bodySmall),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, children: [
+        if (!ignored && t.kind != 'amortization')
+          FilledButton.tonal(
+              onPressed: onRegister, child: const Text('Conferir e registrar')),
+        TextButton(
+            onPressed: onIgnore,
+            child: Text(ignored ? 'Voltar a mostrar' : 'Deixar de fora')),
+      ]),
+    ]));
   }
 }
 

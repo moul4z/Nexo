@@ -22,6 +22,7 @@ import '../widgets/investment_price_chart.dart';
 import '../widgets/portfolio_charts.dart';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
+import '../services/bank_movements.dart';
 import '../services/b3_import.dart';
 import '../services/market_indices.dart';
 import '../services/net_worth_history.dart';
@@ -1592,9 +1593,19 @@ void _message(BuildContext context, String message) =>
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
 
+/// The form of an operation filled in with what the broker reported. The
+/// person checks it and picks the account. True when it was saved.
+Future<bool> registerBankTrade(BuildContext context, BankTrade trade) async =>
+    await showDialog<bool>(
+        context: context,
+        builder: (_) =>
+            _OperationDialog(position: trade.investment, trade: trade)) ==
+    true;
+
 class _OperationDialog extends StatefulWidget {
   final InvestmentPosition? position;
-  const _OperationDialog({this.position});
+  final BankTrade? trade;
+  const _OperationDialog({this.position, this.trade});
   @override
   State<_OperationDialog> createState() => _OperationDialogState();
 }
@@ -1627,6 +1638,15 @@ class _OperationDialogState extends State<_OperationDialog> {
     if (widget.position != null) kind = 'buy';
     currency = widget.position?.investment.currency ?? 'BRL';
     if (foreign) _suggestFx();
+    final t = widget.trade;
+    if (t == null) return;
+    kind = t.kind;
+    date = t.day;
+    amount.text = (t.netCents / 100).toStringAsFixed(2).replaceAll('.', ',');
+    // The units of what earns by itself are the Nexo's own.
+    if (t.quantity > 0 && t.kind != 'income' && !yields) {
+      quantity.text = BankTrade.units(t.quantity);
+    }
   }
 
   /// Today's rate as a starting point; the broker's note has the real one.
@@ -1752,7 +1772,7 @@ class _OperationDialogState extends State<_OperationDialog> {
       }
       if (mounted) await context.read<AppProvider>().refreshInvestmentCash();
       if (mounted) {
-        Navigator.pop(context);
+        Navigator.pop(context, true);
         _message(
             context,
             op.cashAccountId == null
@@ -1783,7 +1803,9 @@ class _OperationDialogState extends State<_OperationDialog> {
   Widget build(BuildContext context) => AlertDialog(
           title: Text(widget.position == null
               ? 'Adicionar investimento'
-              : 'Registrar operação'),
+              : widget.trade == null
+                  ? 'Registrar operação'
+                  : widget.position!.investment.name),
           content: SizedBox(
               width: 480,
               child: SingleChildScrollView(
